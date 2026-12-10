@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 import uvicorn
 from mcp.server import MCPServer
@@ -18,10 +18,10 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 
 from .guard import ResponseGuard
-from .lookup import check_menu_report
+from .lookup import check_menu_report, translate_menu_report
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = "1.1.0"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(
@@ -34,7 +34,7 @@ READ_ONLY = ToolAnnotations(
 mcp = MCPServer(
     SERVER_NAME,
     title="한식 메뉴 외국어 표기 대조",
-    description="한글 메뉴 이름을 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 맞대어 로마자·영어·일본어·중국어 표기를 찾고, 적힌 외국어 표기가 표와 같은지 견준다.",
+    description="한글 메뉴 이름을 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 맞대어 로마자·영어·일본어·중국어 표기와 설명을 찾고, 적힌 외국어 표기가 표와 같은지 견준다.",
     version=SERVER_VERSION,
 )
 
@@ -64,6 +64,36 @@ def check_menu(
     ],
 ) -> str:
     return check_menu_report(text)
+
+
+@mcp.tool(
+    name="translate_menu",
+    title="한식 메뉴판 언어 바꾸기",
+    description=(
+        "한글 메뉴 글과 바꿀 언어(en, ja, zh_hans, zh_hant)를 받아 메뉴마다 한식진흥원 「한식메뉴 외국어표기 길라잡이 800선」"
+        "(2023-06-01 판)에 실린 그 언어의 표기를 돌려준다. 메뉴판에 적힌 외국어 표기가 표와 다르면 '고침', 같으면 '그대로', "
+        "없으면 '새로 적음'으로 적고, 고치거나 새로 적은 메뉴에는 표에 실린 한국어 설명과 그 언어 설명을 함께 싣는다. "
+        "표에 없는 이름은 '표에 없음'으로 적고 번역을 새로 만들지 않는다. 서버 안의 표만 쓰며 같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def translate_menu(
+    text: Annotated[
+        str,
+        Field(
+            description=(
+                "메뉴 글. 한 줄에 메뉴 하나씩이며, 메뉴 이름 뒤에 메뉴판에 적힌 외국어 표기와 가격이 올 수 있다. "
+                "예: 곰탕 Bear Soup 12,000"
+            )
+        ),
+    ],
+    lang: Annotated[
+        Literal["en", "ja", "zh_hans", "zh_hant"],
+        Field(description="바꿀 언어. en 영어, ja 일본어, zh_hans 중국어 간체, zh_hant 중국어 번체"),
+    ],
+) -> str:
+    return translate_menu_report(text, lang)
 
 
 @mcp.custom_route("/health", methods=["GET"])

@@ -318,7 +318,151 @@ def t_prices():
     )
 
 
+def t_sentences_skipped():
+    # 부탁·물음 문장은 메뉴 줄로 읽지 않는다
+    out = run("아래 메뉴판의 외국어 표기를 확인해 주세요.\n김치찌개 8,000\n된장찌개 8,000")
+    has(out, "읽은 메뉴 2개 · 표에 있는 이름 2개 · 표에 없는 이름 0개", f"| 1 | {ROW_KIMCHI} | - | 8,000원 |", "메뉴 이름으로 읽지 않은 줄 1개")
+    out = run("우리 가게 메뉴판인데 영어 표기 맞는지 봐줘\n곰탕 Bear Soup 12,000")
+    has(out, "읽은 메뉴 1개 · 표에 있는 이름 1개", "| 1 | 곰탕 | 표에 있음 |", "영어: 표와 다름", "메뉴 이름으로 읽지 않은 줄 1개")
+    for text in (
+        "안녕하세요",
+        "곰탕 영어로 뭐야?",
+        "외국인 손님용 메뉴판을 만들려고 합니다",
+        "이 표기가 맞나요",
+        "위 메뉴 영어 표기가 표준과 같은지 확인 부탁드립니다.",
+        "영어",
+    ):
+        has(run(text), "읽은 메뉴 0개.", "메뉴 이름으로 읽지 않은 줄 1개")
+    # 문장처럼 끝나지 않는 이름은 표에 없어도 메뉴 줄로 남는다
+    out = run("참치 마요 3,500\n치킨마요 5,500\n로제떡볶이 5,000\n사이다 2,000")
+    has(out, "읽은 메뉴 4개 · 표에 있는 이름 0개 · 표에 없는 이름 4개")
+    lacks(out, "메뉴 이름으로 읽지 않은 줄")
+    # 표에 있는 이름은 문장 끝말처럼 보여도 그대로 찾는다
+    for it in lookup.ITEMS:
+        assert lookup.read_menu(it["ko"])[0], it["ko"]
+
+
+def t_text_after_price():
+    # 가격 뒤에 이어진 글은 이름에 넣지 않는다
+    out = run("떡볶이 4,000원, 해물파전 15,000원 이렇게 팔고 있어요. 외국인 손님용 메뉴판 만들려고요.")
+    has(
+        out,
+        "읽은 메뉴 2개 · 표에 있는 이름 2개 · 표에 없는 이름 0개",
+        "| 1 | 떡볶이 | 표에 있음 | Tteokbokki | Stir-fried Rice Cake | トッポッキ | 辣炒年糕 | 辣炒年糕 | - | 4,000원 |",
+        "| 2 | 해물파전 | 표에 있음 | Haemulpajeon | Seafood and Green Onion Pancake | 海鮮とねぎのチヂミ | 海鲜葱煎饼 | 海鮮蔥煎餅 | - | 15,000원 |",
+    )
+    # 가격이 앞에 와도, 외국어 표기가 가격 뒤에 와도 읽는다
+    out = run("8,000원 김치찌개\n곰탕 12,000 Bear Soup")
+    has(out, f"| 1 | {ROW_KIMCHI} | - | 8,000원 |", "| 2 | 곰탕 | 표에 있음 | Gomtang | Beef Bone Soup | コムタン | 精熬牛骨汤 | 精熬牛骨湯 | 영어: 표와 다름 | 12,000원 |")
+
+
+def t_english_with_extra_words():
+    def verdict(text: str) -> str:
+        rows = lookup.read_menu(text)[0]
+        assert len(rows) == 1 and rows[0].hit.kind == "exact", text
+        return " · ".join(rows[0].verdicts)
+
+    same = "영어: 표와 같음"
+    extra = "영어: 표와 같음(덧붙인 말 있음)"
+    differ = "영어: 표와 다름"
+    for text, want in (
+        ("곰탕 Beef Bone Soup 12,000", same),
+        ("곰탕 beef-bone soup", same),
+        ("곰탕 Beef Bone Soup NEW 12,000", extra),
+        ("곰탕 BEST Beef Bone Soup 12,000", extra),
+        ("김치찌개 Kimchi Stew (spicy) 8,000", extra),
+        ("김치찌개 Kimchi Stew - spicy pork 8,000", extra),
+        ("김치찌개 Kimchijjigae Kimchi Stew 8,000", same),
+        ("김치찌개 Kimchi Stew Kimchijjigae 8,000", same),
+        ("김치찌개 Kimchi-jjigae (Kimchi Stew) 8,000", same),
+        ("김치찌개 Kimchi Stew (Kimchijjigae) 8,000", same),
+        ("곰탕 Gomtang 12,000", "영어: 표의 로마자 표기와 같음"),
+        # 로마자 표기는 맞아도 괄호 안의 영어가 표와 다르면 다르다고 한다
+        ("곰탕 Gomtang (Bear Soup) 12,000", differ),
+        ("곰탕 Gomtang Bear Soup 12,000", differ),
+        ("곰탕 Bear Soup 12,000", differ),
+        ("김치찌개 Stew 8,000", differ),
+        ("김치찌개 Kimchi Soup 8,000", differ),
+    ):
+        got = verdict(text)
+        assert got == want, f"{text} -> {got} (바라는 것: {want})"
+    out = run("곰탕 Beef Bone Soup NEW 12,000")
+    has(out, "적힌 외국어 표기 1개(표와 다른 것 0개, 견주지 못한 것 0개)")
+    lacks(out, "표와 다르게 적힌 표기")
+
+
+def t_note_before_name():
+    out = run("(특)갈비탕 15,000\n[인기] 김치찌개 8,000\n(매운맛) 떡볶이 4,000\n갈비탕(특) 16,000\n★된장찌개 8,000")
+    has(
+        out,
+        "읽은 메뉴 5개 · 표에 있는 이름 5개 · 표에 없는 이름 0개",
+        "| 1 | 갈비탕 | 표에 있음 |",
+        f"| 2 | {ROW_KIMCHI} | - | 8,000원 |",
+        "| 3 | 떡볶이 | 표에 있음 |",
+        "| 4 | 갈비탕 | 표에 있음 |",
+        f"| 5 | {ROW_DOENJANG} | - | 8,000원 |",
+    )
+    lacks(out, "메뉴 이름으로 읽지 않은 줄")
+    # 크기만 적힌 줄은 가격 뒤의 글을 이름으로 읽지 않는다
+    has(run("대 30,000 (포장 가능)\n소 20,000 양념 추가"), "읽은 메뉴 0개.")
+    # 머리말 뒤에 쌍점이 오면 그 뒤의 메뉴를 읽는다
+    out = run("대표 메뉴: 김치찌개, 된장찌개")
+    has(out, "읽은 메뉴 2개 · 표에 있는 이름 2개", f"| 1 | {ROW_KIMCHI} | - | - |", f"| 2 | {ROW_DOENJANG} | - | - |")
+
+
+def t_info_lines():
+    text = (
+        "원산지: 쌀(국내산), 김치(국내산), 돼지고기(국내산)\n"
+        "쌀: 국내산\n"
+        "고춧가루(중국산)\n"
+        "영업시간 11:00~21:00\n"
+        "매주 월요일 휴무\n"
+        "주차 가능\n"
+        "포장 가능합니다\n"
+        "전화 02-123-4567\n"
+    )
+    out = run(text)
+    has(out, "읽은 메뉴 0개.", "메뉴 이름으로 읽지 않은 줄 8개")
+    lacks(out, "표에 없음")
+    # 안내 줄이 섞여도 메뉴 줄은 그대로 읽는다. 표에 있는 이름은 원산지가 붙어도 메뉴다.
+    out = run("김치찌개 8,000\n" + text + "삼겹살(국내산) 15,000\n삼겹살(국내산)\n로제떡볶이 5,000 (쌀 국내산)")
+    has(
+        out,
+        "읽은 메뉴 4개 · 표에 있는 이름 3개 · 표에 없는 이름 1개",
+        f"| 1 | {ROW_KIMCHI} | - | 8,000원 |",
+        "| 2 | 삼겹살 | 표에 있음 |",
+        "| 3 | 삼겹살 | 표에 있음 |",
+        f"| 4 | {MISSING} | - | 5,000원 |",
+    )
+
+
+def t_foreign_text_in_pieces():
+    # 한 줄 안에서 빗금·쉼표로 나눠 적은 외국어 표기와 가격은 앞 메뉴에 붙여 읽는다
+    out = run("비빔밥 Bibimbap / 拌饭 / ビビンバ 9,000")
+    has(
+        out,
+        "읽은 메뉴 1개 · 표에 있는 이름 1개",
+        "| 1 | 비빔밥 | 표에 있음 | Bibimbap | Bibimbap | ビビンバ | 拌饭 | 拌飯 | 영어: 표와 같음 · 일본어: 표와 같음 · 중국어 간체: 표와 같음 | 9,000원 |",
+    )
+    lacks(out, "메뉴 이름으로 읽지 않은 줄")
+    out = run("김치찌개, Kimchi Stew, 8,000\nBear Soup / 곰탕 12,000")
+    has(
+        out,
+        f"| 1 | {ROW_KIMCHI} | 영어: 표와 같음 | 8,000원 |",
+        "| 2 | 곰탕 | 표에 있음 | Gomtang | Beef Bone Soup | コムタン | 精熬牛骨汤 | 精熬牛骨湯 | 영어: 표와 다름 | 12,000원 |",
+    )
+    # 메뉴끼리 빗금으로 이은 줄은 따로 읽는다
+    out = run("물냉면/비빔냉면 9,000")
+    has(out, "읽은 메뉴 2개 · 표에 있는 이름 2개", "| 1 | 물냉면 | 표에 있음 |", "| 2 | 비빔냉면 | 표에 있음 |")
+
+
 TESTS = [
+    t_english_with_extra_words,
+    t_note_before_name,
+    t_info_lines,
+    t_foreign_text_in_pieces,
+    t_sentences_skipped,
+    t_text_after_price,
     t_table,
     t_basic,
     t_famous_mistranslations,

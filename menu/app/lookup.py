@@ -19,7 +19,7 @@ TABLE_EDITION: str = _DOC["edition"]
 TABLE_COUNT: int = len(ITEMS)
 
 MAX_TEXT = 20000
-MAX_ITEMS = 80
+MAX_ITEMS = 40  # 표가 길면 옮겨 적는 쪽이 느려지고 잘릴 수 있어 줄 수를 막는다
 
 TITLE = "[한식 메뉴 표준 표기 대조]"
 FOOT_HOW = "번호는 글에서 메뉴로 읽은 순서입니다. 표기는 표에 실린 그대로이며 새로 번역한 것이 없습니다."
@@ -113,15 +113,29 @@ NOTE_WORDS = frozenset(
 SKIP_WORDS = frozenset(
     "메뉴 메뉴판 차림표 차림 식사 식사류 식사메뉴 주류 음료 음료류 음료수 안주 안주류 사이드 사이드메뉴 "
     "추가메뉴 세트 세트메뉴 점심 점심특선 점심메뉴 저녁 저녁메뉴 계절메뉴 대표메뉴 주메뉴 메인 메인메뉴 "
-    "가격 가격표 원산지 배달 예약 전화 문의 영업시간 휴무 주소".split()
+    "가격 가격표 원산지 배달 예약 전화 문의 영업시간 휴무 주소 "
+    "영어 영문 일본어 일어 일문 중국어 중문 간체 번체 로마자 외국어 표기 번역".split()
 )
 LATIN_STOP = frozenset({"new", "best", "hot", "set", "soldout", "menu", "pop", "no", "vat"})
+# 줄 첫머리에 오면 그 줄 전체가 안내인 낱말(원산지 표시·영업 안내)
+INFO_LINE_WORDS = ("원산지", "영업시간", "전화", "주소", "문의", "예약", "배달", "휴무", "정기휴무", "주차", "계좌", "사업자")
+# 이름 글 안에 있으면 안내로 보는 낱말. 표에 없는 이름에만 쓴다.
+INFO_WORDS = frozenset(
+    "원산지 영업시간 전화 주소 문의 예약 배달 휴무 정기휴무 연중무휴 주차 브레이크타임 라스트오더 화장실 와이파이".split()
+)
 
 _LATIN_UNITS = r"(?:kg|g|ml|l|cc|cm|mm|oz|pcs|pc|p|ea)(?![A-Za-z])"
 _HANGUL_UNITS = r"(?:인분|인용|인|개입|개|마리|조각|접시|피스|병|잔|줄|판|근|알|쪽|장|꼬치|그릇|박스|명|회|년|월|일|시|분|호|번|층|차|도)"
 
 P_WS = re.compile(r"\s+")
-P_SPLIT = re.compile(r"[\r\n/;|·ᆞㆍ•∙‧⋅]|(?<!\d),|,(?!\d{3}(?!\d))|、")
+P_LINE = re.compile(r"[\r\n]+")
+P_INLINE = re.compile(r"[/;|·ᆞㆍ•∙‧⋅]|(?<!\d),|,(?!\d{3}(?!\d))|、")
+P_FIRST_WORD = re.compile(r"[^가-힣A-Za-z0-9]*([가-힣]+)")
+P_ORIGIN = re.compile(
+    r"원산지|국내산|국산|수입산|외국산|중국산|미국산|호주산|칠레산|러시아산|베트남산|태국산|캐나다산|스페인산|독일산"
+    r"|브라질산|노르웨이산|뉴질랜드산|멕시코산|원양산|일본산|페루산|덴마크산|프랑스산|벨기에산|네덜란드산|아르헨티나산"
+)
+P_TOKEN = re.compile(r"[a-z0-9]+")
 P_PHONE = re.compile(r"(?<!\d)0\d{1,2}[-.) ]\d{3,4}[-. ]\d{4}(?!\d)")
 P_PRICE = re.compile(
     r"(?<![\dA-Za-z.,])(?:₩ ?)?(?!0)(\d{1,3}(?:,\d{3})+|\d{3,7})(?: ?원)?"
@@ -142,6 +156,11 @@ P_PAREN = re.compile(r"\([^)]*\)")
 P_PAREN_IN = re.compile(r"\(([^)]*)\)")
 P_NOT_CJK = re.compile("[^" + _HAN + _KANA + "々〆A-Za-z0-9]")
 P_EN_ODD = re.compile(r"[a-z][A-Z]|[가-힣]")
+# 메뉴 이름이 아니라 문장으로 보는 끝말(부탁·물음·설명). 표에 없는 이름에만 쓴다.
+# '마요'(참치마요)와 '이다'(사이다)처럼 메뉴 이름에 나오는 끝말은 넣지 않는다.
+P_SENTENCE_END = re.compile(
+    r"(?:니다|니까|(?<!마)요|줘|줄래|뭐야|뭐지|맞아|맞지|맞나|맞니|인데|는데|던데|할까|될까|일까|인가|어때)$"
+)
 
 
 @dataclass
@@ -220,8 +239,11 @@ def _find_part(key: str) -> Hit:
     return Hit("none")
 
 
+NOTE_ONLY = Hit("note")  # 이름 자리에 덧말만 있음(예: '(특)갈비탕'의 '특'). 그 뒤의 글에서 다시 찾는다.
+
+
 def find_name(name_raw: str) -> Hit | None:
-    """이름 글 하나를 표에서 찾는다. 메뉴 이름이 아니면 None."""
+    """이름 글 하나를 표에서 찾는다. 메뉴 이름이 아니면 None, 덧말뿐이면 NOTE_ONLY."""
     tokens = name_raw.split()
     if not tokens:
         return None
@@ -233,6 +255,8 @@ def find_name(name_raw: str) -> Hit | None:
     hit = _find_whole(full)
     if hit:
         return hit
+    if all(compact(t) in NOTE_WORDS for t in tokens):
+        return NOTE_ONLY
     if full in SKIP_WORDS or all(compact(t) in NOTE_WORDS or compact(t) in SKIP_WORDS for t in tokens):
         return None
     t = tokens[:]
@@ -273,13 +297,52 @@ def _cjk_forms(v: str) -> set[str]:
     return forms
 
 
+def _latin_tokens(v: str) -> list[str]:
+    v = unicodedata.normalize("NFKC", v).replace("&", " and ").lower()
+    return P_TOKEN.findall(v)
+
+
+def _latin_parts(v: str) -> list[str]:
+    """괄호 밖 글과 괄호 안 글을 따로 나눈다."""
+    v = unicodedata.normalize("NFKC", v)
+    parts = [P_PAREN.sub(" ", v)] + P_PAREN_IN.findall(v)
+    return [p for p in parts if _norm_latin(p)]
+
+
+def _part_kind(part: str, it: dict) -> str:
+    """로마자 글 한 덩이를 가른다: 표의 영어 표기(en), 표의 로마자 표기(rom), 영어 표기에 다른 말이 붙음(en+), 그 밖(other)."""
+    n = _norm_latin(part)
+    if n in _latin_forms(it["en"]):
+        return "en"
+    if n in _latin_forms(it["rom"]):
+        return "rom"
+    toks = _latin_tokens(part)
+    en = _latin_tokens(P_PAREN.sub(" ", it["en"]))
+    rom = _latin_tokens(P_PAREN.sub(" ", it["rom"]))
+    if en and len(toks) > len(en):
+        if toks[: len(en)] == en:
+            extra = toks[len(en) :]
+        elif toks[-len(en) :] == en:
+            extra = toks[: -len(en)]
+        else:
+            return "other"
+        return "en" if extra == rom else "en+"
+    return "other"
+
+
 def _judge_latin(user: str, it: dict) -> str:
     if P_EN_ODD.search(it["en"]):
         return "영어: 견주지 않음(표의 영어 표기가 고르지 않음)"
-    forms = _latin_forms(user)
-    if forms & _latin_forms(it["en"]):
+    whole = _part_kind(user, it)
+    if whole == "en":
         return "영어: 표와 같음"
-    if forms & _latin_forms(it["rom"]):
+    kinds = [_part_kind(p, it) for p in _latin_parts(user)]
+    if "en" in kinds or "en+" in kinds:
+        # 괄호 안팎 가운데 한쪽이 표의 영어 표기다. 나머지가 로마자 표기뿐이면 같다고 본다.
+        if all(k in ("en", "rom") for k in kinds):
+            return "영어: 표와 같음"
+        return "영어: 표와 같음(덧붙인 말 있음)"
+    if whole == "rom" or (kinds and all(k == "rom" for k in kinds)):
         return "영어: 표의 로마자 표기와 같음"
     return "영어: 표와 다름"
 
@@ -345,40 +408,62 @@ def _judge(rest: str, hit: Hit) -> list[str]:
     return uniq
 
 
-def _segments(text: str) -> list[str]:
+def _segments(text: str) -> tuple[list[str], int]:
+    """글을 메뉴 조각으로 나눈다. (조각들, 통째로 건너뛴 안내 줄 수)를 돌려준다."""
     segs: list[str] = []
-    for raw in P_SPLIT.split(text):
-        seg = P_WS.sub(" ", raw).strip()
-        if not seg:
+    info_lines = 0
+    for line in P_LINE.split(text):
+        first = P_FIRST_WORD.match(line)
+        if first and first.group(1).startswith(INFO_LINE_WORDS):
+            info_lines += 1
             continue
-        seg = P_PHONE.sub(" ", seg)
-        prices = list(P_PRICE.finditer(seg))
-        last = 0
-        for m in prices[:-1]:
-            segs.append(seg[last : m.end()])
-            last = m.end()
-        segs.append(seg[last:])
-    return segs
+        pieces: list[str] = []
+        for raw in P_INLINE.split(line):
+            piece = P_PHONE.sub(" ", P_WS.sub(" ", raw)).strip()
+            if not piece:
+                continue
+            if pieces and not P_HAS_HANGUL.search(piece):
+                # 한글이 없는 조각은 앞 메뉴에 딸린 외국어 표기나 가격으로 본다
+                pieces[-1] += " " + piece
+            else:
+                pieces.append(piece)
+        if len(pieces) >= 2 and not P_HAS_HANGUL.search(pieces[0]):
+            # 줄이 외국어 표기로 시작하면 바로 뒤 메뉴에 붙인다
+            pieces[1] = pieces[0] + " " + pieces[1]
+            del pieces[0]
+        for seg in pieces:
+            prices = list(P_PRICE.finditer(seg))
+            last = 0
+            for m in prices[:-1]:
+                segs.append(seg[last : m.end()])
+                last = m.end()
+            segs.append(seg[last:])
+    return segs, info_lines
 
 
-def _parse_segment(seg: str) -> tuple[str, str, int | None] | None:
-    """조각 하나에서 (이름 글, 나머지 글, 가격)을 뽑는다. 한글 이름이 없으면 None."""
+def _clean_segment(seg: str) -> tuple[str, int | None]:
+    """조각에서 마지막 가격을 떼고 수량 표기를 지운다. (다듬은 글, 가격)을 돌려준다."""
     price = None
     m = None
     for m in P_PRICE.finditer(seg):
         pass
     if m is not None:
         price = int(m.group(1).replace(",", ""))
-        seg = seg[: m.start()] + " " + seg[m.end() :]
+        # 가격 자리에 막대를 넣어, 이름이 가격을 넘어 뒤의 글까지 이어지지 않게 한다
+        seg = seg[: m.start()] + " | " + seg[m.end() :]
     seg = P_QTY.sub(" ", seg)
     seg = P_LA.sub("LA", seg)
-    seg = P_WS.sub(" ", seg).strip()
-    first = P_HAS_HANGUL.search(seg)
+    return P_WS.sub(" ", seg).strip(), price
+
+
+def _name_span(seg: str, pos: int) -> tuple[int, int] | None:
+    """pos 뒤에서 처음 나오는 한글 이름 글의 자리(시작, 끝)를 찾는다. 한글이 없으면 None."""
+    first = P_HAS_HANGUL.search(seg, pos)
     if first is None:
         return None
     i0 = first.start()
     start = i0
-    while start > 0 and seg[start - 1].isascii() and seg[start - 1].isalpha():
+    while start > pos and seg[start - 1].isascii() and seg[start - 1].isalpha():
         start -= 1
     j = i0
     n = len(seg)
@@ -395,7 +480,21 @@ def _parse_segment(seg: str) -> tuple[str, str, int | None] | None:
                 j = k
                 continue
         break
-    return seg[start:j], seg[:start] + " " + seg[j:], price
+    return start, j
+
+
+def _is_not_menu(name_raw: str, seg: str, price: int | None) -> bool:
+    """표에 없는 이름 글이 메뉴가 아니라 문장(부탁·물음·설명)이나 안내(원산지·영업 안내)인지 본다."""
+    if seg.rstrip().endswith("?"):
+        return True
+    tokens = name_raw.split()
+    if not tokens:
+        return False
+    if P_SENTENCE_END.search(tokens[-1]):
+        return True
+    if any(compact(t) in INFO_WORDS for t in tokens):
+        return True
+    return price is None and P_ORIGIN.search(seg) is not None
 
 
 def read_menu(text: str) -> tuple[list[Row], int, list[str]]:
@@ -406,25 +505,40 @@ def read_menu(text: str) -> tuple[list[Row], int, list[str]]:
         text = text[:MAX_TEXT]
         notes.append(f"글이 길어 앞의 {MAX_TEXT}자만 읽었습니다.")
     rows: list[Row] = []
-    skipped = 0
     cut = False
-    for seg in _segments(text):
-        parsed = _parse_segment(seg)
-        if parsed is None:
+    segs, skipped = _segments(text)
+    for seg in segs:
+        clean, price = _clean_segment(seg)
+        span = _name_span(clean, 0)
+        if span is None:
             if P_HAS_LETTER.search(seg):
                 skipped += 1
             continue
-        name_raw, rest, price = parsed
-        hit = find_name(name_raw)
+        bar = clean.find("|")
+        hit = find_name(clean[span[0] : span[1]])
+        # 이름 자리에 덧말만 있거나('(특)갈비탕') 머리말 뒤에 쌍점이 오면('메뉴: 김치찌개')
+        # 가격을 넘지 않는 데까지 그 뒤의 글에서 다시 찾는다.
+        while hit is NOTE_ONLY or (hit is None and clean[span[1] : span[1] + 1] == ":"):
+            nxt = _name_span(clean, span[1])
+            if nxt is None or span[1] <= bar < nxt[0]:
+                hit = None
+                break
+            span = nxt
+            hit = find_name(clean[span[0] : span[1]])
         if hit is None:
+            skipped += 1
+            continue
+        name_raw = clean[span[0] : span[1]]
+        if hit.kind not in ("exact", "variant") and _is_not_menu(name_raw, seg, price):
             skipped += 1
             continue
         if len(rows) >= MAX_ITEMS:
             cut = True
             break
+        rest = clean[: span[0]] + " " + clean[span[1] :]
         rows.append(Row(len(rows) + 1, hit, price, _judge(rest, hit)))
     if cut:
-        notes.append(f"메뉴가 많아 앞의 {MAX_ITEMS}개만 실었습니다.")
+        notes.append(f"메뉴가 많아 앞의 {MAX_ITEMS}개만 실었습니다. 나머지는 싣지 않았습니다.")
     return rows, skipped, notes
 
 
@@ -441,7 +555,7 @@ def check_menu_report(text: str) -> str:
     if not rows:
         lines = [TITLE, "읽은 메뉴 0개.", USAGE]
         if skipped:
-            lines.append(f"메뉴 이름으로 읽지 않은 줄 {skipped}개(머리말·안내 낱말이거나 한글 이름이 없는 줄).")
+            lines.append(f"메뉴 이름으로 읽지 않은 줄 {skipped}개(머리말·안내 낱말, 문장, 한글 이름이 없는 줄).")
         lines += notes + ["", FOOT_BASIS]
         return "\n".join(lines)
 
@@ -500,7 +614,7 @@ def check_menu_report(text: str) -> str:
     if odd:
         lines.append(f"{', '.join(odd)}번: 표의 영어 표기에 낱말을 붙여 쓴 곳이 있습니다. 표에 실린 그대로 옮겼습니다.")
     if skipped:
-        lines.append(f"메뉴 이름으로 읽지 않은 줄 {skipped}개(머리말·안내 낱말이거나 한글 이름이 없는 줄).")
+        lines.append(f"메뉴 이름으로 읽지 않은 줄 {skipped}개(머리말·안내 낱말, 문장, 한글 이름이 없는 줄).")
     lines += notes
     lines.append(FOOT_HOW)
     lines.append(FOOT_BASIS)

@@ -7,8 +7,11 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 import uvicorn
 from mcp.server import MCPServer
+from pydantic import Field
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from starlette.requests import Request
@@ -49,7 +52,17 @@ mcp = MCPServer(
     annotations=READ_ONLY,
     structured_output=False,
 )
-def check_menu(text: str) -> str:
+def check_menu(
+    text: Annotated[
+        str,
+        Field(
+            description=(
+                "메뉴 글. 한 줄에 메뉴 하나씩이며, 메뉴 이름 뒤에 메뉴판에 적힌 외국어 표기와 가격이 올 수 있다. "
+                "예: 곰탕 Bear Soup 12,000"
+            )
+        ),
+    ],
+) -> str:
     return check_menu_report(text)
 
 

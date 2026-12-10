@@ -174,7 +174,7 @@ def check_names_report(text: str) -> str:
         out.append(f"글이 길어 앞의 {MAX_TEXT}자만 읽었습니다.")
     out.append("")
     out.append(
-        f"이 표가 다루는 이름: 2023년 이후 이름이 바뀌거나 나뉜 중앙행정기관 {len(AGENCY_RULES)}곳, "
+        f"이 표가 다루는 이름: 2023년 이후 이름이 바뀌거나 나뉜 중앙행정기관·검찰 기관·위원회 {len(AGENCY_RULES)}곳, "
         f"시도·시군구 {len(REGION_RULES)}건 (기준일 {TABLE_BASIS}). 표에 없는 이름은 살피지 않았습니다."
     )
     return "\n".join(out)

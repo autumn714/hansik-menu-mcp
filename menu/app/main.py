@@ -19,10 +19,10 @@ from starlette.responses import JSONResponse
 
 from .guard import ResponseGuard
 from .lookup import check_menu_report, translate_menu_report
-from .shop import check_shop_report, shop_facts_report
+from .shop import check_shop_report, menu_names_report, order_slip_report, shop_facts_report
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "2.0.2"
+SERVER_VERSION = "2.1.0"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(
@@ -35,7 +35,10 @@ READ_ONLY = ToolAnnotations(
 mcp = MCPServer(
     SERVER_NAME,
     title="한식 메뉴 외국어 표기 대조",
-    description="동네 한식당의 메뉴판·가게 정보를 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 원산지 표시 법령에 맞대어, 외국어 메뉴판과 원산지 점검표, 손님 문의에 답할 가게 사실을 만든다.",
+    description=(
+        "동네 한식당의 메뉴판·가게 정보를 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 원산지·가격·알레르기 표시 법령에 맞대어, "
+        "외국어 메뉴판, 가게 점검표(원산지 표시판 문안 포함), 손님 문의에 답할 가게 사실, 주문표, 다섯 언어 메뉴 이름표를 만든다."
+    ),
     version=SERVER_VERSION,
 )
 
@@ -112,14 +115,22 @@ INFO_DESC = (
     description=(
         "사장님이 적은 가게 정보 글을 받아 메뉴마다 800선 표기를 붙이고, 메뉴 이름·재료 메모·800선 설명에서 찾은 재료를 "
         "농수산물의 원산지 표시 등에 관한 법률 시행령 제3조제5항(2026-10-22 시행본)의 표시 대상과 맞대어 "
-        "적힌 원산지와 빠진 원산지를 표로 돌려준다. 손님 질문에 답하려면 비어 있는 정보도 알려 준다. "
+        "적힌 원산지와 빠진 원산지를 표로 돌려준다. 이어서 원산지 표시판 문안(음식명(품목: 원산지), lang 을 주면 그 언어를 함께), "
+        "고기를 무게로 파는 메뉴의 100g당 가격 표시 점검(식품위생법 시행규칙 별표 17), "
+        "알레르기 유발물질 19종 표(식품 등의 표시·광고에 관한 법률 시행규칙 별표 2), 손님 질문에 답하려면 비어 있는 정보를 낸다. "
         "나라 이름은 만들지 않는다. 같은 글에는 같은 결과가 나온다."
     ),
     annotations=READ_ONLY,
     structured_output=False,
 )
-def check_shop_info(info: Annotated[str, Field(description=INFO_DESC)] = "") -> str:
-    return check_shop_report(info)
+def check_shop_info(
+    info: Annotated[str, Field(description=INFO_DESC)] = "",
+    lang: Annotated[
+        Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
+        Field(description="원산지 표시판 문안에 함께 적을 손님 언어. ko 면 한국어만"),
+    ] = "ko",
+) -> str:
+    return check_shop_report(info, lang)
 
 
 @mcp.tool(
@@ -141,6 +152,60 @@ def shop_facts(
     info: Annotated[str, Field(description=INFO_DESC)] = "",
 ) -> str:
     return shop_facts_report(info, lang)
+
+
+@mcp.tool(
+    name="order_slip",
+    title="주문표(주방용 한국어 + 손님 확인표)",
+    description=(
+        "가게 정보 글과 손님이 고른 메뉴를 받아 주방용 한국어 주문표와 손님 언어 확인표를 만든다. "
+        "메뉴는 가게 정보 글의 이름이나 800선의 어느 언어 이름(한글·로마자·영어·일본어·중국어)으로 줄 수 있고, "
+        "가격은 가게 정보 글에서 가져와 합계를 코드가 계산한다. 손님이 피하는 재료가 들어갈 수 있는 메뉴, "
+        "가게 메뉴에 없는 것, 사장님이 적은 주문 단위(예: 2인분 이상)와 1인 1메뉴 안내에 어긋나는 것을 '확인할 것'으로 적는다. "
+        "같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def order_slip(
+    order: Annotated[
+        str,
+        Field(description="고른 메뉴. 한 줄에 하나, '메뉴 이름 x 수량'. 예: '된장찌개 x 2\\nKimchi Stew x 1\\n공기밥'"),
+    ],
+    lang: Annotated[
+        Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
+        Field(description="손님 언어(손님 확인표에 쓸 언어)"),
+    ],
+    info: Annotated[str, Field(description=INFO_DESC)] = "",
+    requests_ko: Annotated[
+        str, Field(description="손님 요청을 한국어로 옮긴 것(주방용). 예: '덜 맵게, 고수 빼 주세요'. 없으면 비움")
+    ] = "",
+    avoid: Annotated[
+        str,
+        Field(
+            description=(
+                "손님이 피하는 것, 한국어 낱말을 쉼표로. 쓸 수 있는 말: 돼지고기, 쇠고기, 닭고기, 오리고기, 양고기, 고기, 해산물, "
+                "매운 것, 술, 달걀, 우유, 메밀, 땅콩, 견과류, 대두, 밀, 고등어, 게, 새우, 갑각류, 복숭아, 토마토, 호두, 오징어, 조개류, 잣"
+            )
+        ),
+    ] = "",
+    people: Annotated[int, Field(description="손님 수. 모르면 0", ge=0, le=50)] = 0,
+) -> str:
+    return order_slip_report(info, order, lang, requests_ko, avoid, people)
+
+
+@mcp.tool(
+    name="menu_names",
+    title="메뉴 이름 다섯 언어",
+    description=(
+        "가게 정보 글의 메뉴 이름을 한국어·영어·일본어·중국어 간체·번체로 한 표에 모아 준다(800선 표기 그대로). "
+        "여러 언어로 쓰는 임시 공지, 직원 말 통역, 외국어 리뷰 답글에서 메뉴 이름을 맞출 때 쓴다. 같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def menu_names(info: Annotated[str, Field(description=INFO_DESC)] = "") -> str:
+    return menu_names_report(info)
 
 
 @mcp.custom_route("/health", methods=["GET"])

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import traceback
 
-from app.shop import DEMO_INFO, check_shop_report, read_shop, shop_facts_report
+from app.shop import DEMO_INFO, check_shop_report, menu_names_report, order_slip_report, read_shop, shop_facts_report
 
 
 def has(out: str, *parts: str) -> None:
@@ -20,7 +20,7 @@ def lacks(out: str, *parts: str) -> None:
 
 def t_demo_default():
     out = check_shop_report("")
-    has(out, "데모 가게", "메뉴 10개", "800선 표에 있는 이름 8개", "모두 적혀 있습니다", "시행령 제3조제5항")
+    has(out, "데모 가게", "메뉴 10개", "800선 표에 있는 이름 9개", "모두 적혀 있습니다", "시행령 제3조제5항")
     assert out.split("\n", 2)[2] == check_shop_report(DEMO_INFO).split("\n", 2)[2]
 
 
@@ -112,6 +112,115 @@ def t_generic_meat():
 def t_tilde_becomes_dash():
     f = shop_facts_report("영업: 11:00~21:00, 브레이크 15:00~17:00\n메뉴:\n김치찌개 9000", "en")
     assert "~" not in f and "11:00-21:00" in f, f
+
+
+GRILL = """가게: 골목 고깃집
+영업: 매일 17:00~23:00
+메뉴:
+삼겹살 200g 15,000
+목살 100g 7,500 (1인분 200g 15,000)
+돼지갈비 16,000 (2인분 이상)
+된장찌개 7,000
+물냉면 9,000
+공기밥 1,000
+원산지: 돼지고기 국내산, 쌀 국내산, 배추김치(배추 국내산, 고춧가루 국내산)
+재료: 된장찌개 바지락, 두부 들어감, 고기 없음 / 물냉면 메밀면, 소고기 육수, 땅콩 없음
+안내: 고기는 2인분부터 주문 가능합니다. 1인 1메뉴 부탁드립니다."""
+
+
+def t_price_not_weight():
+    sh = read_shop(GRILL)
+    by = {m.name: m for m in sh.menus}
+    assert by["삼겹살"].price == 15000, by["삼겹살"].price
+    assert by["목살"].price == 15000 or by["목살"].price == 7500, by["목살"].price
+    assert by["돼지갈비"].unit == "2인분 이상", by["돼지갈비"].unit
+    assert by["돼지갈비"].price == 16000
+
+
+def t_price_display_check():
+    def sec4(o: str) -> str:
+        return o.split("4. 고기 가격 표시 점검", 1)[1].split("5. 알레르기", 1)[0]
+
+    out = sec4(check_shop_report(GRILL))
+    has(out, "| 삼겹살 |", "중량은 적혀 있으나 100g당 가격이 없음", "| 돼지갈비 |",
+        "100g당 가격과 중량이 적혀 있지 않음", "별표 17")
+    lacks(out, "| 목살 |", "| 된장찌개 |", "| 물냉면 |", "| 인분 |")
+    demo = sec4(check_shop_report(""))
+    has(demo, "| 불고기 |")
+    lacks(demo, "| 김치찌개 |", "| 제육볶음 |")
+    sh = read_shop(GRILL)
+    assert [m.name for m in sh.menus] == ["삼겹살", "목살", "돼지갈비", "된장찌개", "물냉면", "공기밥"], [m.name for m in sh.menus]
+    assert not sh.unread, sh.unread
+
+
+def t_origin_board():
+    out = check_shop_report(DEMO_INFO, "en")
+    has(out, "3. 원산지 표시판 문안", "원산지 표시판", "- 불고기(쇠고기: 호주산", "Bulgogi (Beef: Australia",
+        "- 배추김치(배추: 국내산, 고춧가루: 중국산)", "29cm×42cm", "- 공기밥(쌀: 국내산) / Steamed Rice (Rice: Korea)")
+    miss = check_shop_report("메뉴:\n낙지볶음 14000\n원산지: 쌀 국내산")
+    has(miss, "- 낙지볶음(낙지: (원산지 적기))")
+    ko = check_shop_report(DEMO_INFO)
+    lacks(ko, "Bulgogi (Beef")
+
+
+def t_allergens():
+    sh = read_shop(GRILL)
+    by = {m.name: m for m in sh.menus}
+    al = by["된장찌개"].allergens
+    assert al.get("조개류") == "사장님" and al.get("대두") == "사장님", al
+    assert "돼지고기" not in al or al["돼지고기"].startswith("사장님: 없음"), al
+    nm = by["물냉면"].allergens
+    assert nm.get("메밀") == "사장님" and nm.get("땅콩") == "사장님: 없음" and nm.get("쇠고기") == "사장님", nm
+    demo = {m.name: m for m in read_shop(DEMO_INFO).menus}
+    assert demo["로제떡볶이"].allergens.get("우유") == "사장님", demo["로제떡볶이"].allergens
+    assert "새우" in demo["해물파전"].allergens and "오징어" in demo["해물파전"].allergens
+    out = check_shop_report(GRILL)
+    has(out, "5. 알레르기 유발물질", "| 물냉면 |", "땅콩", "별표 2의 19종")
+    en = shop_facts_report(GRILL, "en")
+    has(en, "알레르기 유발물질(법정 19종): ", "Buckwheat", "사장님이 없다고 적은 것: Peanuts", "Shellfish")
+
+
+def t_no_false_allergen():
+    # '굴비'는 조개류가 아니고, '하게'의 '게'는 게가 아니다
+    sh = read_shop("메뉴:\n굴비구이 18000\n재료: 굴비구이 맵게 하지 않음")
+    al = sh.menus[0].allergens
+    assert "조개류" not in al and "게" not in al, al
+
+
+def t_units_and_howto():
+    en = shop_facts_report(GRILL, "en")
+    has(en, "주문 단위(사장님 글, 한국어): 2인분 이상", "고기는 2인분부터 주문 가능합니다", "1인 1메뉴")
+    demo = shop_facts_report("", "ja")
+    has(demo, "먹는 법: 위 800선 설명에 있음")
+
+
+def t_menu_names():
+    out = menu_names_report("")
+    has(out, "| 1 | 불고기 | Bulgogi |", "プルゴギ", "15,000원", "로제떡볶이 | 800선에 없음")
+
+
+def t_order_slip():
+    out = order_slip_report("", "Soybean Paste Stew x 2\n김치찌개\n공기밥 x3\nPizza", "en", "덜 맵게", "돼지고기", 2)
+    has(out, "| 된장찌개 | 2 | 9,000원 | 18,000원 |", "| 김치찌개 | 1 |", "| 공기밥 | 3 |", "합계: 30,000원",
+        "요청: 덜 맵게", "김치찌개: 손님이 피하는 돼지고기 들어갈 수 있음(사장님)", "Pizza", "| Soybean Paste Stew | 2 | 18,000 won |",
+        "Total: 30,000 won", "| Steamed Rice | 3 | 3,000 won |")
+    lacks(out, "된장찌개: 손님이 피하는 돼지고기")
+    grill = order_slip_report(GRILL, "돼지갈비 x 1\n물냉면 1", "ja", "", "땅콩, 고기", 3)
+    has(grill, "돼지갈비: 주문 단위 2인분 이상", "2人前から", "1인 1메뉴: 손님 3명, 메뉴 2개", "물냉면: 손님이 피하는 쇠고기")
+    lacks(grill, "물냉면: 손님이 피하는 땅콩")
+    assert order_slip_report("", "불고기", "fr").startswith("고를 수 있는 언어")
+
+
+def t_order_fuzzy_names():
+    out = order_slip_report("", "seafood pancake\nrice x2\nチヂミ\nstew", "en")
+    has(out, "| 해물파전 | 2 | 16,000원 | 32,000원 |", "| 공기밥 | 2 | 1,000원 | 2,000원 |", "합계: 34,000원",
+        "찾지 못해 주문표에서 뺀 것: stew (가게 메뉴: 불고기, 제육볶음")
+
+
+def t_new_tools_same_output():
+    for f in (lambda: check_shop_report(GRILL, "ja"), lambda: menu_names_report(GRILL),
+              lambda: order_slip_report(GRILL, "삼겹살 x2", "zh_hans", "", "", 0)):
+        assert f() == f()
 
 
 def main() -> int:

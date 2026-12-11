@@ -1045,6 +1045,14 @@ def _cell(v: str) -> str:
     return P_WS.sub(" ", v.replace("|", "/")).strip()
 
 
+# 800선 원자료의 일본어·중국어 설명에는 줄바꿈 자리였던 빈칸이 글자 사이에 남아 있다(예: '腌制一 定时间'). 설명만 붙이고 이름은 손대지 않는다.
+P_CJK_GAP = re.compile(r"(?<=[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]) +(?=[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef])")
+
+
+def _desc(v: str) -> str:
+    return P_CJK_GAP.sub("", _cell(v))
+
+
 def _lang_cells(it: dict) -> str:
     return " | ".join(_cell(it[k]) for k in ("rom", "en", "ja", "zh_hans", "zh_hant"))
 
@@ -1215,7 +1223,7 @@ def translate_menu_report(text: str, lang: str) -> str:
             if r.no in fixed_nos:
                 lines.append(f"  - 표의 {lang_ko} 표기: {_cell(it[name_key])} / 로마자: {_cell(it['rom'])}")
             lines.append(f"  - 한국어 설명: {_cell(it['desc_ko'])}")
-            lines.append(f"  - {lang_ko} 설명: {_cell(it[desc_key])}")
+            lines.append(f"  - {lang_ko} 설명: {_desc(it[desc_key])}")
 
     odd = [str(r.no) for r in found if lang == "en" and P_EN_ODD.search(r.hit.item["en"])]
     lines.append("")

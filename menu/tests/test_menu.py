@@ -1341,6 +1341,18 @@ def t_near_name():
     lacks(out, "돌솥비빕밥")
 
 
+def t_desc_gap():
+    """원자료의 일본어·중국어 설명에 끼어 있는 빈칸은 붙여서 낸다. 영어 설명과 이름은 그대로 둔다."""
+    out = lookup.translate_menu_report("불고기 烤肉 15000", "zh_hans")
+    has(out, "腌制一定时间")
+    lacks(out, "腌制一 定时间")
+    out = lookup.translate_menu_report("동태찌개 9,000", "ja")
+    lacks(out, "ものもある 。")
+    out = lookup.translate_menu_report("불고기 15000", "en")
+    assert "  " not in out.replace("\n  ", "\n"), out
+    assert lookup._desc("abc def") == "abc def"
+    assert lookup._desc("一 定、 美 。") == "一定、美。"
+
 
 TESTS = [
     t_english_with_extra_words,
@@ -1419,6 +1431,7 @@ TESTS = [
     t_translate_langs,
     t_translate_edges,
     t_near_name,
+    t_desc_gap,
 ]
 
 

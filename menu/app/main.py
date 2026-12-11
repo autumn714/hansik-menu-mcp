@@ -19,9 +19,10 @@ from starlette.responses import JSONResponse
 
 from .guard import ResponseGuard
 from .lookup import check_menu_report, translate_menu_report
+from .shop import check_shop_report, shop_facts_report
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "1.2.2"
+SERVER_VERSION = "2.0.0"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(
@@ -34,7 +35,7 @@ READ_ONLY = ToolAnnotations(
 mcp = MCPServer(
     SERVER_NAME,
     title="한식 메뉴 외국어 표기 대조",
-    description="한글 메뉴 이름을 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 맞대어 로마자·영어·일본어·중국어 표기와 설명을 찾고, 적힌 외국어 표기가 표와 같은지 견준다.",
+    description="동네 한식당의 메뉴판·가게 정보를 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 원산지 표시 법령에 맞대어, 외국어 메뉴판과 원산지 점검표, 손님 문의에 답할 가게 사실을 만든다.",
     version=SERVER_VERSION,
 )
 
@@ -94,6 +95,52 @@ def translate_menu(
     ],
 ) -> str:
     return translate_menu_report(text, lang)
+
+
+INFO_DESC = (
+    "가게 정보 글. 사장님이 한 번 적어 두고 태블릿이 매번 함께 보내는 글이다. 줄머리로 나눈다: "
+    "'가게:' 가게 이름, '영업:' 영업시간·쉬는 날, '메뉴:' 다음 줄부터 한 줄에 메뉴 하나와 가격, "
+    "'원산지:' 예 '쇠고기 호주산, 쌀 국내산, 배추김치(배추 국내산, 고춧가루 중국산)', "
+    "'재료:' 예 '김치찌개 돼지고기 들어감 / 된장찌개 고기 없음', '안내:' 주문·결제·주차 같은 가게 안내. "
+    "비워 두면 데모 가게(농부네 밥집, 지어낸 가게)를 쓴다."
+)
+
+
+@mcp.tool(
+    name="check_shop_info",
+    title="가게 정보 점검(사장님용)",
+    description=(
+        "사장님이 적은 가게 정보 글을 받아 메뉴마다 800선 표기를 붙이고, 메뉴 이름·재료 메모·800선 설명에서 찾은 재료를 "
+        "농수산물의 원산지 표시 등에 관한 법률 시행령 제3조제5항(2026-10-22 시행본)의 표시 대상과 맞대어 "
+        "적힌 원산지와 빠진 원산지를 표로 돌려준다. 손님 질문에 답하려면 비어 있는 정보도 알려 준다. "
+        "나라 이름은 만들지 않는다. 같은 글에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def check_shop_info(info: Annotated[str, Field(description=INFO_DESC)] = "") -> str:
+    return check_shop_report(info)
+
+
+@mcp.tool(
+    name="shop_facts",
+    title="가게 사실(손님 응대용)",
+    description=(
+        "가게 정보 글과 손님 언어를 받아 손님 문의에 답할 사실을 모아 준다: 메뉴 이름과 설명(800선의 그 언어 표기 그대로), "
+        "가격, 들어가는 재료(사장님 메모 우선, 없으면 800선 설명·메뉴 이름에서 찾은 것과 그 근거), 원산지, 영업·가게 안내(사장님 글 원문). "
+        "재료와 나라 이름은 정해 둔 낱말 표로 옮긴다. 글에 없는 것은 싣지 않는다. 같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def shop_facts(
+    lang: Annotated[
+        Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
+        Field(description="손님 언어. ko 한국어, en 영어, ja 일본어, zh_hans 중국어 간체, zh_hant 중국어 번체"),
+    ],
+    info: Annotated[str, Field(description=INFO_DESC)] = "",
+) -> str:
+    return shop_facts_report(info, lang)
 
 
 @mcp.custom_route("/health", methods=["GET"])

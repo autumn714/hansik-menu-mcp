@@ -56,6 +56,9 @@ TAGS: list[tuple[str, str]] = [
 ]
 P_NEG = re.compile(r"^\s*(?:은|는|이|가)?\s*(?:없|안\s*들|빼|무첨가|미사용|X\b|x\b)")
 P_NO_MEAT = re.compile(r"고기\s*(?:는|은)?\s*없")
+MEAT_KEYS = ("쇠고기", "돼지고기", "닭고기", "오리고기", "양고기", "염소고기")
+P_MEAT_ANY = re.compile(r"(?<![물불])고기")
+ANY_MEAT = "고기(종류 모름)"
 
 WORDS: dict[str, tuple[str, str, str, str]] = {
     # 한국어: (en, ja, zh_hans, zh_hant) — 우리가 정한 작은 낱말 표
@@ -66,6 +69,7 @@ WORDS: dict[str, tuple[str, str, str, str]] = {
     "양고기": ("Lamb", "ラム肉", "羊肉", "羊肉"),
     "염소고기": ("Goat", "ヤギ肉", "山羊肉", "山羊肉"),
     "해산물": ("Seafood", "魚介類", "海鲜", "海鮮"),
+    "고기(종류 모름)": ("Meat (type not stated)", "肉(種類の記載なし)", "肉类(未写明种类)", "肉類(未寫明種類)"),
     "매운 양념": ("Spicy seasoning", "辛い味付け", "辣味调料", "辣味調料"),
     "술": ("Alcohol (in cooking)", "酒(調理用)", "酒(烹饪用)", "酒(烹飪用)"),
     "쌀": ("Rice", "米", "大米", "米"),
@@ -133,6 +137,7 @@ P_UNSAFE = re.compile(r"[^가-힣ㄱ-ㅣA-Za-z0-9 .,:~·()%/\-+&!?']")
 def _safe(text: str, limit: int = 160) -> str:
     """사장님 글을 결과에 실을 때: 허용한 글자만 남기고 길이를 자른다(명령문·기호가 도구 결과로 되돌아가지 않게)."""
     t = re.sub(r"\s+", " ", P_UNSAFE.sub(" ", text)).strip()
+    t = t.replace("~", "-")  # 화면에서 물결표 두 개가 취소선으로 바뀌지 않게
     return t[:limit] + ("…" if len(t) > limit else "")
 
 
@@ -301,6 +306,22 @@ def _tag_text(text: str, src: str, tags: dict[str, str], allow_neg: bool) -> Non
                 tags[k] = "사장님: 없음"
 
 
+def _tag_any_meat(mn: "Menu") -> None:
+    """'고기'만 적혀 종류를 모를 때 붙인다. 종류가 적힌 고기 꼬리표가 하나라도 있으면 붙이지 않는다.
+    사장님 메모가 먼저, 그다음 메뉴 이름, 800선 설명 순서다."""
+    if any(k in mn.tags for k in MEAT_KEYS):
+        return
+    for text, src in ((mn.memo or "", "사장님"), (mn.name, "메뉴 이름"), (mn.item["desc_ko"] if mn.item else "", "800선")):
+        m = P_MEAT_ANY.search(text)
+        if not m:
+            continue
+        if src == "사장님" and P_NEG.match(text[m.end(): m.end() + 8]):
+            mn.tags[ANY_MEAT] = "사장님: 없음"
+        else:
+            mn.tags[ANY_MEAT] = src
+        return
+
+
 def _read_ingredients(shop: Shop, text: str) -> None:
     for part in re.split(r"\s*/\s*|\n|;", text):
         part = part.strip(" -·")
@@ -387,6 +408,7 @@ def read_shop(text: str) -> Shop:
         _tag_text(mn.name, "메뉴 이름", mn.tags, allow_neg=False)
         if mn.item:
             _tag_text(mn.item["desc_ko"], "800선", mn.tags, allow_neg=False)
+        _tag_any_meat(mn)
     if shop.demo:
         shop.name = DEMO_NAME
     return shop
@@ -512,6 +534,9 @@ def check_shop_report(text: str) -> str:
         gaps.append(f"표에 없는 메뉴의 재료 메모({', '.join(no_memo)})")
     if not shop.notes:
         gaps.append("가게 안내(주문 방법, 결제, 주차 등)")
+    vague = [m.name for m in shop.menus if m.tags.get(ANY_MEAT, "").startswith(("800선", "메뉴 이름", "사장님")) and not m.tags[ANY_MEAT].startswith("사장님: 없음")]
+    if vague:
+        gaps.append(f"고기 종류('고기'로만 적혀 종교·채식 손님에게 답하기 어려움, 원산지 표시 대상일 수 있음: {', '.join(vague)})")
     L.append("비어 있는 것: " + (", ".join(gaps) if gaps else "없음"))
     L.append("태블릿은 이 글에 적힌 것만 손님에게 답합니다. 적혀 있지 않은 것은 '직원에게 물어봐 주세요'로 답합니다.")
     if shop.unread:

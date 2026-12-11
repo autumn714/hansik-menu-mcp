@@ -22,7 +22,7 @@ from .lookup import check_menu_report, translate_menu_report
 from .shop import check_shop_report, shop_facts_report
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "2.0.0"
+SERVER_VERSION = "2.0.2"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(

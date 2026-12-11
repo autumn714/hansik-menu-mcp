@@ -91,6 +91,29 @@ def t_headerless_menu():
     assert [m.name for m in sh.menus] == ["불고기", "김치찌개"] and sh.menus[1].price == 9000
 
 
+def t_generic_meat():
+    # 800선 설명에 '고기'만 있으면 종류 모름 꼬리표, 사장님이 없다고 하면 없음, 종류가 적히면 꼬리표 없음
+    sh = read_shop("")
+    bib = next(m for m in sh.menus if m.name == "돌솥비빔밥")
+    assert bib.tags.get("고기(종류 모름)") == "800선", bib.tags
+    bul = next(m for m in sh.menus if m.name == "불고기")
+    assert "고기(종류 모름)" not in bul.tags
+    sh2 = read_shop("메뉴:\n돌솥비빔밥 11000\n재료: 돌솥비빔밥 고기 없음, 버섯")
+    t2 = sh2.menus[0].tags
+    assert "고기(종류 모름)" not in t2 and t2.get("쇠고기") == "사장님: 없음", t2
+    sh3 = read_shop("메뉴:\n돌솥비빔밥 11000\n재료: 돌솥비빔밥 소고기 볶음 들어감")
+    assert "고기(종류 모름)" not in sh3.menus[0].tags and "쇠고기" in sh3.menus[0].tags
+    r = check_shop_report("메뉴:\n돌솥비빔밥 11000")
+    assert "고기 종류" in r and "돌솥비빔밥" in r
+    f = shop_facts_report("", "en")
+    assert "Meat (type not stated)" in f
+
+
+def t_tilde_becomes_dash():
+    f = shop_facts_report("영업: 11:00~21:00, 브레이크 15:00~17:00\n메뉴:\n김치찌개 9000", "en")
+    assert "~" not in f and "11:00-21:00" in f, f
+
+
 def main() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("t_") and callable(v)]
     bad = 0

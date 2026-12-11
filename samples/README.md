@@ -1,5 +1,18 @@
 # 시험 사진
 
+## 실제 식당 메뉴판 사진 (12/11 저녁부터 시험과 영상에 씀)
+
+실제 한국 식당에서 찍은 사진을 Flickr 에서 자유 이용 허락(CC)이 붙은 것으로 골랐다. 파일은 Flickr 가 내려주는 크기 그대로이고 고치지 않았다. 각 사진의 이용 허락은 아래 원작자의 것이 그대로 이어진다.
+
+| 파일 | 무엇 | 원작자 · 출처 | 이용 허락 |
+|---|---|---|---|
+| `real_agujjim_poster.jpg` | 해물찜·아구찜 메뉴 판. 아구찜 영어가 'Crotch steamed dish', 일본어가 'アソコウ煮'로 적혀 있다 | lamoix, https://www.flickr.com/photos/lamoix/4151850796/ (2009) | CC BY 2.0 |
+| `real_yeonpotang_poster.jpg` | 연포탕 메뉴 판. 영어 'Small octopus & sellfish broth' | lamoix, https://www.flickr.com/photos/lamoix/4151852744/ (2009) | CC BY 2.0 |
+| `real_arirang_street_menu.jpg` | 밤거리의 세움 간판 메뉴(한글·영어·일본어). 갈비탕 'Rip stew', 불고기 'Pan-fried beef' 등 | Flickr 사용자 87306261@N00, https://www.flickr.com/photos/87306261@N00/3105910128/ (2004) | CC BY-SA 2.0 |
+| `real_handwritten_menu.jpg` | 포장마차 벽의 메뉴(인쇄 글씨와 붓펜 손글씨, 한글만) | Charles Haynes, https://www.flickr.com/photos/haynes/5845677798/ (2011) | CC BY-SA 2.0 |
+
+## 만든 그림
+
 기획서 테스트 시나리오 1, 2에 쓰는 메뉴판 사진이다. 실제 가게가 아니라 시험용으로 만든 그림이다.
 
 12/11 저녁부터 시험에 쓰는 사진(실제 식당 메뉴판처럼 손글씨로 만든 것):

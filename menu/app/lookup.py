@@ -396,6 +396,33 @@ def _find_part(key: str) -> Hit:
     return Hit("none")
 
 
+def _jamo(ch: str) -> tuple[int, int, int] | None:
+    c = ord(ch) - 0xAC00
+    return (c // 588, (c % 588) // 28, c % 28) if 0 <= c < 11172 else None
+
+
+def _find_near(key: str) -> Hit | None:
+    """사진에서 한 글자를 흐리게 읽은 이름('돌솥비빕밥')을 표 이름에 붙인다.
+    네 글자 이상, 끝 글자가 아닌 한 글자에서 자모 하나만 다르고, 그런 표 이름이 하나뿐일 때만 쓴다.
+    끝 글자는 음식 종류가 바뀌는 자리('된장국'/'된장죽')라 보지 않는다."""
+    if len(key) < 4 or any(_jamo(ch) is None for ch in key):
+        return None
+    found = None
+    for name, it in INDEX.items():
+        if len(name) != len(key) or name == key:
+            continue
+        diff = [i for i in range(len(key)) if key[i] != name[i]]
+        if len(diff) != 1 or diff[0] == len(key) - 1:
+            continue
+        a, b = _jamo(key[diff[0]]), _jamo(name[diff[0]])
+        if b is None or sum(x != y for x, y in zip(a, b)) != 1:
+            continue
+        if found is not None and found is not it:
+            return None  # 후보가 둘 이상이면 고르지 않는다
+        found = it
+    return Hit("variant", found) if found is not None else None
+
+
 NOTE_ONLY = Hit("note")  # 이름 자리에 덧말만 있음(예: '(특)갈비탕'의 '특'). 그 뒤의 글에서 다시 찾는다.
 
 
@@ -444,6 +471,9 @@ def find_name(name_raw: str) -> Hit | None:
         hit = find_name(" ".join(lang))
         if hit is not None and hit is not NOTE_ONLY and hit.kind in ("exact", "variant"):
             return hit
+    near = _find_near(compact("".join(t)))
+    if near:
+        return near
     return _find_part(compact("".join(t)))
 
 

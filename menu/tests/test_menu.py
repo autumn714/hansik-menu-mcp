@@ -1318,6 +1318,29 @@ def t_translate_edges():
             assert it[k].strip(), (it["ko"], k)
 
 
+def t_near_name():
+    """사진에서 한 글자를 흐리게 읽은 이름은 표 이름으로 찾고 철자 다름으로 알린다."""
+    for s in ("돌솥비빕밥", "돌솔비빔밥", "우리구이"):
+        h = lookup.find_name(s)
+        assert h and h.kind == "variant", (s, h)
+    assert lookup.find_name("돌솔비빔밥").item["ko"] == "돌솥비빔밥"
+    # 끝 글자는 보지 않는다(음식 종류가 바뀌는 자리)
+    h = lookup.find_name("해물파젼")
+    assert not h or h.kind not in ("exact", "variant"), h
+    # 세 글자 이하는 보지 않는다
+    h = lookup.find_name("곰팅")
+    assert not h or h.kind not in ("exact", "variant"), h
+    # 후보가 둘이면 고르지 않는다(잔주 -> 전주·진주)
+    h = lookup.find_name("잔주비빔밥")
+    assert not h or h.kind not in ("exact", "variant") or h.item["ko"] not in ("전주비빔밥", "진주비빔밥"), h
+    # 표에 있는 이름끼리는 서로 끌려가지 않는다
+    for s in ("전주비빔밥", "진주비빔밥", "배추김치", "부추김치", "조개구이", "조기구이"):
+        assert lookup.find_name(s).item["ko"] == s, s
+    out = lookup.translate_menu_report("돌솥비빕밥 11,000", "ja")
+    has(out, "石焼きビビンバ", "한글 이름 철자가 표와 다름")
+    lacks(out, "돌솥비빕밥")
+
+
 
 TESTS = [
     t_english_with_extra_words,
@@ -1395,6 +1418,7 @@ TESTS = [
     t_translate_scenario,
     t_translate_langs,
     t_translate_edges,
+    t_near_name,
 ]
 
 

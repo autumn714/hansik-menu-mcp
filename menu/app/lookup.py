@@ -275,6 +275,7 @@ P_HANGUL_WORDS = re.compile(r"[가-힣 ]+")  # fullmatch 로 쓴다
 class Hit:
     kind: str  # exact | variant | suffix | prefix | none
     item: dict | None = None
+    read: str | None = None  # 한 글자 차이로 찾았을 때 받은 이름(한글 음절만)
 
 
 @dataclass
@@ -420,7 +421,7 @@ def _find_near(key: str) -> Hit | None:
         if found is not None and found is not it:
             return None  # 후보가 둘 이상이면 고르지 않는다
         found = it
-    return Hit("variant", found) if found is not None else None
+    return Hit("variant", found, key) if found is not None else None
 
 
 NOTE_ONLY = Hit("note")  # 이름 자리에 덧말만 있음(예: '(특)갈비탕'의 '특'). 그 뒤의 글에서 다시 찾는다.
@@ -1208,6 +1209,8 @@ def translate_menu_report(text: str, lang: str) -> str:
             st = status[r.no]
             if r.hit.kind == "variant":
                 st += " · 한글 이름 철자가 표와 다름"
+                if r.hit.read:
+                    st += f"(받은 이름 '{r.hit.read}', 사진이면 잘못 읽었을 수 있음)"
             cells = [str(r.no), _cell(it["ko"]), _cell(it[name_key])] + ([_cell(it["rom"])] if with_rom else []) + [st, price]
         else:
             cells = [str(r.no), "-", "표에 없음"] + (["-"] if with_rom else []) + ["-", price]

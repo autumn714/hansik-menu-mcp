@@ -1337,8 +1337,11 @@ def t_near_name():
     for s in ("전주비빔밥", "진주비빔밥", "배추김치", "부추김치", "조개구이", "조기구이"):
         assert lookup.find_name(s).item["ko"] == s, s
     out = lookup.translate_menu_report("돌솥비빕밥 11,000", "ja")
-    has(out, "石焼きビビンバ", "한글 이름 철자가 표와 다름")
-    lacks(out, "돌솥비빕밥")
+    has(out, "石焼きビビンバ", "한글 이름 철자가 표와 다름(받은 이름 '돌솥비빕밥', 사진이면 잘못 읽었을 수 있음)")
+    # 표에 그대로 있는 이름과 덧붙임 표로 찾는 철자(떡볶기)는 받은 이름을 붙이지 않는다
+    out = lookup.translate_menu_report("떡볶기 5,000", "en")
+    has(out, "한글 이름 철자가 표와 다름")
+    lacks(out, "받은 이름")
 
 
 def t_desc_gap():

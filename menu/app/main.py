@@ -21,7 +21,7 @@ from .guard import ResponseGuard
 from .lookup import check_menu_report, translate_menu_report
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "1.2.1"
+SERVER_VERSION = "1.2.2"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(

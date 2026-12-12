@@ -1367,9 +1367,9 @@ CALL_DONE = {
     "ja": "スタッフに伝えました。すぐに伺います。", "zh_hans": "已通知店员，马上就来。", "zh_hant": "已通知店員，馬上就來。",
 }
 SELF_MSG = {
-    "ko": "{x}: 셀프 코너에서 가져가시면 됩니다(가게 안내).", "en": "{x}: please help yourself at the self-service corner (shop notice).",
-    "ja": "{x}: セルフコーナーからお取りください(店内のご案内)。", "zh_hans": "{x}: 请到自助区自取(店内告示)。",
-    "zh_hant": "{x}: 請到自助區自取(店內告示)。",
+    "ko": "{x}: 셀프 코너에서 가져가시면 됩니다.", "en": "{x}: please help yourself at the self-service corner.",
+    "ja": "{x}: セルフコーナーからお取りください。", "zh_hans": "{x}: 请到自助区自取。",
+    "zh_hant": "{x}: 請到自助區自取。",
 }
 P_CALL_LINE = re.compile(r"^(.*?)(?:\s*[x×X*]\s*(\d{1,2})|\s+(\d{1,2})\s*(?:개|명|인분|장|벌)?)?\s*$")
 

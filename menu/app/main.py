@@ -23,7 +23,7 @@ from .shop import (check_shop_report, diet_check_report, menu_names_report, orde
                    staff_call_report)
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "2.2.0"
+SERVER_VERSION = "2.2.4"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(
@@ -249,19 +249,19 @@ def diet_check(
     structured_output=False,
 )
 def staff_call(
-    items: Annotated[
-        str,
-        Field(description="요청, 한국어 낱말과 수량을 쉼표로. 예: '물 2, 앞접시 3, 가위'"),
-    ],
     lang: Annotated[
         Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
         Field(description="손님 언어(손님 안내 문장에 쓸 언어)"),
     ],
+    items: Annotated[
+        str | None,
+        Field(description="요청, 한국어 낱말과 수량을 쉼표로. 예: '물 2, 앞접시 3, 가위'. 표에 맞는 요청이 없으면 비우고 other_ko 에 적음"),
+    ] = "",
     info: Annotated[str, Field(description=INFO_DESC)] = "",
-    table: Annotated[str, Field(description="테이블 번호. 모르면 비움")] = "",
-    other_ko: Annotated[str, Field(description="표에 없는 요청을 한국어로 옮긴 것. 없으면 비움")] = "",
+    table: Annotated[str | None, Field(description="테이블 번호. 모르면 비움")] = "",
+    other_ko: Annotated[str | None, Field(description="표에 없는 요청을 한국어로 옮긴 것. 없으면 비움")] = "",
 ) -> str:
-    return staff_call_report(info, items, lang, table, other_ko)
+    return staff_call_report(info, items or "", lang, table or "", other_ko or "")
 
 
 @mcp.tool(

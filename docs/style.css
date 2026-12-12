@@ -282,3 +282,9 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .tablet { grid-template-columns: 160px minmax(0, 1fr) 430px; }
 @media (max-width: 1180px) { .tablet { grid-template-columns: 150px minmax(0, 1fr); } }
 @media (max-width: 760px) { .tablet { grid-template-columns: minmax(0, 1fr); } }
+
+/* 한상 케어 상자 */
+.box.care { background: var(--p50, #fff7ed); }
+.box.care ul { list-style: disc; padding-left: 18px; margin: 4px 0 6px; }
+.box.care li { display: list-item; border-bottom: 0; padding: 2px 0; font-size: 13.5px; line-height: 1.55; color: var(--g700); }
+.conv .box + .box { margin-top: 10px; }

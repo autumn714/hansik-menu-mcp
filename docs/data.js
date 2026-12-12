@@ -1,8 +1,8 @@
 // tools/build_web_data.py 가 docs/runs/ 의 기록에서 만든 파일. 손으로 고치지 않는다.
 window.DEMO = {
- "endpoint": "https://hansik-menu-check-ccc086.agent.be-myagent.ai/agent/v1/run",
- "agent": "v2.2.2",
- "mcp": "v2.2.3",
+ "endpoint": "https://hansik-menu-check-b6049e.agent.be-myagent.ai/agent/v1/run",
+ "agent": "v2.2.3",
+ "mcp": "v2.2.4",
  "repo": "https://github.com/autumn714/hansik-menu-mcp",
  "shop": "농부네 밥집",
  "shopNote": "데모 가게(시연용 가상 가게)",
@@ -173,6 +173,42 @@ window.DEMO = {
    "input": "[직원 호출]\nお会計お願いします。それと子供用の椅子をください。",
    "answer": "（デモ店舗の情報でお答えします）\n\nお会計\n子ども用いす\n\nスタッフに伝えました。すぐに伺います。\n\nSTAFF 직원 호출\n\n| 요청 | 수량 |\n|---|---|\n| 계산 | 1 |\n| 아기 의자 | 1 |\n\n기타 요청(모델이 한국어로 옮긴 것): 없음\n\n연동 데이터(태블릿·POS)\n\n{\"type\":\"staff_call\",\"table\":null,\"lang\":\"ja\",\"items\":[{\"item_ko\":\"계산\",\"qty\":1},{\"item_ko\":\"아기 의자\",\"qty\":1}],\"other_ko\":null,\"self_serve_ko\":null}"
   },
+  "1302#h2": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h2",
+   "time": "13:02:50",
+   "secs": 6.8,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[테이블] 7\n[직원 호출]\nCould we get more kimchi, some napkins, and two more spoons? Also the grill is too hot.",
+   "answer": "(Answered with the demo shop information)\n\nNapkins\nSpoon and chopsticks x2\nAdjust the grill heat\nMore side dishes: please help yourself at the self-service corner.\n\nWe've let the staff know. Someone will come to your table shortly.\n\nSTAFF 직원 호출 · 테이블 7\n\n| 요청 | 수량 |\n|---|---|\n| 휴지 | 1 |\n| 수저 | 2 |\n| 불 조절 | 1 |\n\n셀프 코너로 안내: 반찬 더\n\n연동 데이터(태블릿·POS)\n\n{\"type\":\"staff_call\",\"table\":\"7\",\"lang\":\"en\",\"items\":[{\"item_ko\":\"휴지\",\"qty\":1},{\"item_ko\":\"수저\",\"qty\":2},{\"item_ko\":\"불 조절\",\"qty\":1}],\"other_ko\":null,\"self_serve_ko\":[\"반찬 더\"]}"
+  },
+  "1302#h3": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h3",
+   "time": "13:03:00",
+   "secs": 5.4,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[손님 질문]\n石焼きビビンバはどうやって食べればいいですか？",
+   "answer": "（デモ店舗の情報でお答えします）\n\n石焼きビビンバ（돌솥비빔밥）の食べ方：\n熱い石釜にご飯、ナムル、炒めた肉をのせ、コチュジャンをからめて食べます。石釜の熱で最後までアツアツのご飯が食べられるのが特徴です。\n※肉の種類は記載がないため、お店のスタッフにお尋ねください。\n\nSTAFF 직원용: 石焼きビビンバ(돌솥비빔밥)의 먹는 법을 물어 설명 문장대로 답함. 들어가는 고기 종류는 가게 정보에 없으니 확인해 줄 것."
+  },
+  "1302#h1": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h1",
+   "time": "13:02:24",
+   "secs": 6.8,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[테이블] 7\n[직원 호출]\nWe ordered two bowls of rice but only one came.",
+   "answer": "(Answered with the demo shop information)\n\nWe've let the staff know. Someone will come to your table shortly.\n\nSTAFF 직원 호출 · 테이블 7\n\n직원 화면(한국어) · 테이블 7 기타 요청: 공기밥 두 개 중 하나만 나옴\n\n연동 데이터(태블릿·POS)\n\n{\"type\":\"staff_call\",\"table\":\"7\",\"lang\":\"en\",\"items\":[],\"other_ko\":\"공기밥 두 개 중 하나만 나옴\",\"self_serve_ko\":null}"
+  },
+  "1302#h6": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h6",
+   "time": "13:03:36",
+   "secs": 6.8,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[테이블] 7\n[직원 호출]\n可以，请换成辣炒猪肉。",
+   "answer": "（以下按示范店铺信息回答）\n\n已通知店员，马上就来。\n\nSTAFF 직원 호출 · 테이블 7\n\n1. 직원 화면(한국어) · 테이블 7\n기타 요청: 좋다며 맵게 볶은 돼지고기(제육볶음)로 바꿔 달라고 함\n\n연동 데이터(태블릿·POS)\n\n{\"type\":\"staff_call\",\"table\":\"7\",\"lang\":\"zh_hans\",\"items\":[],\"other_ko\":\"좋다며 맵게 볶은 돼지고기(제육볶음)로 바꿔 달라고 함\",\"self_serve_ko\":null}"
+  },
   "0910#t1": {
    "file": "playground_20261212_0910.md",
    "sec": "t1",
@@ -181,6 +217,24 @@ window.DEMO = {
    "save": "편집기 09:09 저장본(지시문 12,855자)",
    "input": "[직원 말] 일본어\n해물파전은 15분쯤 걸려요. 된장찌개 먼저 드릴까요?",
    "answer": "（デモ店舗の情報でお答えします）\n\n海鮮とねぎのチヂミは15分ほどかかります。先にテンジャンチゲをお出ししましょうか？\n\n뜻: 해물파전은 15분쯤 걸립니다. 된장찌개를 먼저 드릴까요?"
+  },
+  "1302#h4": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h4",
+   "time": "13:03:09",
+   "secs": 5.0,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[직원 말] 영어\n불고기는 먼저 나왔고, 된장찌개는 지금 끓이고 있어요. 5분쯤 더 걸립니다.",
+   "answer": "Your Bulgogi came out first. The Soybean Paste Stew is still cooking, and it will take about 5 more minutes.\n\n뜻: 불고기는 먼저 나갔고, 된장찌개는 지금 끓이는 중이며 5분쯤 더 걸린다는 말입니다."
+  },
+  "1302#h5": {
+   "file": "playground_20261212_1302.md",
+   "sec": "h5",
+   "time": "13:03:26",
+   "secs": 5.1,
+   "save": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
+   "input": "[직원 말] 중국어 간체\n죄송합니다. 낙지볶음이 다 떨어졌어요. 제육볶음(11,000원)으로 바꿔 드릴까요? 차액 3,000원은 빼 드립니다.",
+   "answer": "对不起,辣炒章鱼已经卖完了。可以给您换成辣炒猪肉(11,000韩元)吗?差价3,000韩元会退给您。\n\n뜻: 죄송합니다. 낙지볶음이 다 떨어졌습니다. 제육볶음(11,000원)으로 바꿔 드릴까요? 차액 3,000원은 빼 드립니다."
   },
   "0910#o2": {
    "file": "playground_20261212_0910.md",
@@ -565,15 +619,116 @@ window.DEMO = {
     "other_ko": null,
     "self_serve_ko": null
    }
+  },
+  {
+   "id": "care_table",
+   "group": "주문 뒤 한상 케어",
+   "label": "휴지·수저·불판",
+   "lang": "English",
+   "kind": "call",
+   "run": "1302#h2",
+   "guest": "(Answered with the demo shop information)\n\nNapkins\nSpoon and chopsticks x2\nAdjust the grill heat\nMore side dishes: please help yourself at the self-service corner.\n\nWe've let the staff know. Someone will come to your table shortly.",
+   "staff": "STAFF 직원 호출 · 테이블 7\n\n| 요청 | 수량 |\n|---|---|\n| 휴지 | 1 |\n| 수저 | 2 |\n| 불 조절 | 1 |\n\n셀프 코너로 안내: 반찬 더",
+   "data": {
+    "type": "staff_call",
+    "table": "7",
+    "lang": "en",
+    "items": [
+     {
+      "item_ko": "휴지",
+      "qty": 1
+     },
+     {
+      "item_ko": "수저",
+      "qty": 2
+     },
+     {
+      "item_ko": "불 조절",
+      "qty": 1
+     }
+    ],
+    "other_ko": null,
+    "self_serve_ko": [
+     "반찬 더"
+    ]
+   }
+  },
+  {
+   "id": "care_howto",
+   "group": "주문 뒤 한상 케어",
+   "label": "돌솥비빔밥 먹는 법",
+   "lang": "日本語",
+   "kind": "guide",
+   "run": "1302#h3",
+   "guest": "（デモ店舗の情報でお答えします）\n\n石焼きビビンバ（돌솥비빔밥）の食べ方：\n熱い石釜にご飯、ナムル、炒めた肉をのせ、コチュジャンをからめて食べます。石釜の熱で最後までアツアツのご飯が食べられるのが特徴です。\n※肉の種類は記載がないため、お店のスタッフにお尋ねください。",
+   "staff": "STAFF 직원용: 石焼きビビンバ(돌솥비빔밥)의 먹는 법을 물어 설명 문장대로 답함. 들어가는 고기 종류는 가게 정보에 없으니 확인해 줄 것.",
+   "data": null
+  },
+  {
+   "id": "care_missing",
+   "group": "주문 뒤 한상 케어",
+   "label": "밥 한 공기가 덜 나옴",
+   "lang": "English",
+   "kind": "call",
+   "run": "1302#h1",
+   "guest": "(Answered with the demo shop information)\n\nWe've let the staff know. Someone will come to your table shortly.",
+   "staff": "STAFF 직원 호출 · 테이블 7\n\n직원 화면(한국어) · 테이블 7 기타 요청: 공기밥 두 개 중 하나만 나옴",
+   "data": {
+    "type": "staff_call",
+    "table": "7",
+    "lang": "en",
+    "items": [],
+    "other_ko": "공기밥 두 개 중 하나만 나옴",
+    "self_serve_ko": null
+   }
+  },
+  {
+   "id": "care_swap",
+   "group": "주문 뒤 한상 케어",
+   "label": "대체 메뉴에 동의",
+   "lang": "简体中文",
+   "kind": "call",
+   "run": "1302#h6",
+   "guest": "（以下按示范店铺信息回答）\n\n已通知店员，马上就来。",
+   "staff": "STAFF 직원 호출 · 테이블 7\n\n1. 직원 화면(한국어) · 테이블 7\n기타 요청: 좋다며 맵게 볶은 돼지고기(제육볶음)로 바꿔 달라고 함",
+   "data": {
+    "type": "staff_call",
+    "table": "7",
+    "lang": "zh_hans",
+    "items": [],
+    "other_ko": "좋다며 맵게 볶은 돼지고기(제육볶음)로 바꿔 달라고 함",
+    "self_serve_ko": null
+   }
   }
  ],
  "talk": [
   {
    "id": "talk",
    "label": "직원 말 → 일본어",
+   "lang": "日本語",
    "kind": "talk",
    "run": "0910#t1",
    "guest": "（デモ店舗の情報でお答えします）\n\n海鮮とねぎのチヂミは15分ほどかかります。先にテンジャンチゲをお出ししましょうか？\n\n뜻: 해물파전은 15분쯤 걸립니다. 된장찌개를 먼저 드릴까요?",
+   "staff": "",
+   "data": null
+  },
+  {
+   "id": "talk_late",
+   "label": "일부만 나옴 → 영어",
+   "lang": "English",
+   "kind": "talk",
+   "run": "1302#h4",
+   "guest": "Your Bulgogi came out first. The Soybean Paste Stew is still cooking, and it will take about 5 more minutes.\n\n뜻: 불고기는 먼저 나갔고, 된장찌개는 지금 끓이는 중이며 5분쯤 더 걸린다는 말입니다.",
+   "staff": "",
+   "data": null
+  },
+  {
+   "id": "talk_swap",
+   "label": "품절·대체 → 중국어",
+   "lang": "简体中文",
+   "kind": "talk",
+   "run": "1302#h5",
+   "guest": "对不起,辣炒章鱼已经卖完了。可以给您换成辣炒猪肉(11,000韩元)吗?差价3,000韩元会退给您。\n\n뜻: 죄송합니다. 낙지볶음이 다 떨어졌습니다. 제육볶음(11,000원)으로 바꿔 드릴까요? 차액 3,000원은 빼 드립니다.",
    "staff": "",
    "data": null
   }

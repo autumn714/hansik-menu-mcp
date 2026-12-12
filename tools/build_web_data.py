@@ -17,17 +17,19 @@ DOCS = ROOT / "docs"
 RUNS = DOCS / "runs"
 sys.path.insert(0, str(ROOT / "menu"))
 
-ENDPOINT = "https://hansik-menu-check-ccc086.agent.be-myagent.ai/agent/v1/run"
-AGENT_VER, MCP_VER = "v2.2.2", "v2.2.3"
+ENDPOINT = "https://hansik-menu-check-b6049e.agent.be-myagent.ai/agent/v1/run"
+AGENT_VER, MCP_VER = "v2.2.3", "v2.2.4"
 REPO = "https://github.com/autumn714/hansik-menu-mcp"
 
 FILES = {
     "0910": "playground_20261212_0910.md",
     "0922": "playground_20261212_0922.md",
+    "1302": "playground_20261212_1302.md",
 }
 SAVE = {
     "0910": "편집기 09:09 저장본(지시문 12,855자)",
     "0922": "편집기 09:21 저장본(지시문 12,935자, 릴리즈 v2.2.0 과 같음)",
+    "1302": "편집기 13:01 저장본(지시문 14,439자, 릴리즈 v2.2.3 과 같음)",
 }
 CAT = {"불고기": "고기", "제육볶음": "고기", "김치찌개": "찌개", "된장찌개": "찌개", "순두부찌개": "찌개",
        "돌솥비빔밥": "밥", "해물파전": "전·볶음", "낙지볶음": "전·볶음", "공기밥": "밥", "로제떡볶이": "분식"}
@@ -51,8 +53,14 @@ TABLET = [
     {"id": "order_allergy", "group": "주문", "label": "새우 알레르기·덜 맵게", "lang": "English", "kind": "order", "run": "0910#r1"},
     {"id": "call_water", "group": "직원 호출", "label": "물·앞접시·반찬", "lang": "English", "kind": "call", "run": "0922#c1-3"},
     {"id": "call_bill", "group": "직원 호출", "label": "계산·아기 의자", "lang": "日本語", "kind": "call", "run": "0910#c2-2"},
+    {"id": "care_table", "group": "주문 뒤 한상 케어", "label": "휴지·수저·불판", "lang": "English", "kind": "call", "run": "1302#h2"},
+    {"id": "care_howto", "group": "주문 뒤 한상 케어", "label": "돌솥비빔밥 먹는 법", "lang": "日本語", "kind": "guide", "run": "1302#h3"},
+    {"id": "care_missing", "group": "주문 뒤 한상 케어", "label": "밥 한 공기가 덜 나옴", "lang": "English", "kind": "call", "run": "1302#h1"},
+    {"id": "care_swap", "group": "주문 뒤 한상 케어", "label": "대체 메뉴에 동의", "lang": "简体中文", "kind": "call", "run": "1302#h6"},
 ]
-TALK = [{"id": "talk", "label": "직원 말 → 일본어", "kind": "talk", "run": "0910#t1"}]
+TALK = [{"id": "talk", "label": "직원 말 → 일본어", "lang": "日本語", "kind": "talk", "run": "0910#t1"},
+        {"id": "talk_late", "label": "일부만 나옴 → 영어", "lang": "English", "kind": "talk", "run": "1302#h4"},
+        {"id": "talk_swap", "label": "품절·대체 → 중국어", "lang": "简体中文", "kind": "talk", "run": "1302#h5"}]
 OWNER = [
     {"id": "check", "label": "가게 점검", "icon": "clipboard", "run": "0910#o2",
      "about": "가게 정보를 넣으면 원산지 표시가 빠진 곳, 고기 100g당 가격 표시, 알레르기 표시를 점검하고 원산지 표시판 문안을 만듭니다."},

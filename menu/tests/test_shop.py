@@ -244,6 +244,14 @@ def t_diet_vegan_allergy_unknown():
     assert diet_check_report("", "할랄", "fr").startswith("고를 수 있는 언어")
 
 
+def t_diet_unknown_only():
+    out = diet_check_report("", "참깨", "en")
+    has(out, "1. 피할 메뉴 0개", "3. 확인하지 않은 메뉴", "표에 없는 조건(참깨)이라 코드로 찾지 않음", "Bulgogi (불고기)")
+    lacks(out, "걸리는 재료를 찾지 못한 메뉴")
+    mix = diet_check_report("", "새우, 참깨", "en")
+    has(mix, "3. 걸리는 재료를 찾지 못한 메뉴", "(찾지 않은 조건: 참깨)", "김치에는 새우젓 같은 젓갈")
+
+
 def t_diet_owner_says_none():
     info = "가게: 시험\n메뉴:\n비빔밥 9000\n재료: 비빔밥 고기 없음, 달걀 없음"
     out = diet_check_report(info, "비건", "en")

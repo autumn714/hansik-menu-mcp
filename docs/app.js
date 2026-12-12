@@ -247,13 +247,13 @@
       '<div class="jgrid">' +
       '<section class="jcard"><h2>' + ic('terminal') + '운영 엔드포인트 (Agent ' + esc(D.agent) + ')</h2>' +
       '<div class="ep"><code id="ep">' + esc(ep) + '</code><button data-copy="ep">' + ic('copy') + '복사</button></div>' +
-      '<p>POST, 머리글 <code>x-api-key</code>, 본문 <code>{"input_value": "...", "session_id": "선택"}</code></p>' +
+      '<p>POST, 헤더 <code>x-api-key</code>, 본문 <code>{"input_value": "..."}</code>. 대화를 이어 갈 때만 <code>"session_id"</code> 를 함께 보냅니다.</p>' +
       '<p>답 글 위치: <code>outputs[0].outputs[0].results.message.text</code></p>' +
       '<pre class="cmd">' + esc(c1) + '</pre></section>' +
       '<section class="jcard"><h2>' + ic('receipt') + '같은 테이블의 대화 잇기</h2>' +
       '<p>같은 <code>session_id</code> 로 부르면 최근 메시지 10개를 기억해, 앞 대화의 테이블 번호와 주문을 이어서 쓰도록 설정했습니다. 빌더 Playground 에서는 세션이 동작하지 않아 이 부분의 실행 기록은 없습니다.</p>' +
       '<pre class="cmd">' + esc(c2) + '</pre></section>' +
-      '<section class="jcard span2"><h2>' + ic('clipboard') + '줄머리로 할 일 고르기</h2><div class="tw"><table><thead><tr><th>줄머리</th><th>하는 일</th><th>이 화면</th></tr></thead><tbody>' +
+      '<section class="jcard span2"><h2>' + ic('clipboard') + '말머리로 할 일 고르기</h2><div class="tw"><table><thead><tr><th>말머리</th><th>하는 일</th><th>이 화면</th></tr></thead><tbody>' +
       tags.map(function (t) { return '<tr><td><code>' + esc(t[0]) + '</code></td><td>' + esc(t[1]) + '</td><td>' + esc(t[2]) + '</td></tr>'; }).join('') + '</tbody></table></div></section>' +
       '<section class="jcard"><h2>' + ic('utensils') + 'MCP 도구 (hansik-menu ' + esc(D.mcp) + ')</h2><div class="tw"><table><tbody>' +
       tools.map(function (t) { return '<tr><td><code>' + t[0] + '</code></td><td>' + esc(t[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +

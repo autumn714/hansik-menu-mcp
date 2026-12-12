@@ -17,8 +17,8 @@ DOCS = ROOT / "docs"
 RUNS = DOCS / "runs"
 sys.path.insert(0, str(ROOT / "menu"))
 
-ENDPOINT = "https://hansik-menu-check-a23182.agent.be-myagent.ai/agent/v1/run"
-AGENT_VER, MCP_VER = "v2.2.0", "v2.2.0"
+ENDPOINT = "https://hansik-menu-check-ccc086.agent.be-myagent.ai/agent/v1/run"
+AGENT_VER, MCP_VER = "v2.2.2", "v2.2.3"
 REPO = "https://github.com/autumn714/hansik-menu-mcp"
 
 FILES = {
@@ -175,7 +175,7 @@ def main():
     menu, rep = menu_table()
     out = {
         "endpoint": ENDPOINT, "agent": AGENT_VER, "mcp": MCP_VER, "repo": REPO,
-        "shop": "농부네 밥집", "shopNote": "데모 가게(지어낸 가게)",
+        "shop": "농부네 밥집", "shopNote": "데모 가게(시연용 가상 가게)",
         "menu": menu, "menuSource": rep.split("\n")[-1],
         "runs": used, "tablet": TABLET, "talk": TALK, "owner": OWNER,
     }

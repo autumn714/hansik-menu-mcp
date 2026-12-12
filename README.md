@@ -1,4 +1,12 @@
-# 메뉴판 표기 대조 · 공고문 검산 MCP 서버
+# 동네 한식당 손님 응대 도우미 · MCP 서버 hansik-menu
+
+Be My Agent 출품작 '동네 한식당 손님 응대 도우미'(팀 농부)의 MCP 서버 코드다.
+
+- 운영 Agent(v2.2.2, MCP v2.2.3): `https://hansik-menu-check-ccc086.agent.be-myagent.ai/agent/v1/run` (POST, 헤더 `x-api-key`, 본문 `{"input_value": "..."}`)
+- 시연 웹 화면: https://autumn714.github.io/hansik-menu-mcp/ (빌더 Playground 에서 받은 답을 띄운다. AI 를 부르지 않는다)
+- Playground 실행 기록: `docs/runs/`
+
+## 이 저장소
 
 Be My Agent 빌더에 올려 쓰는 MCP 서버 두 개가 들어 있다. 둘 다 판정을 코드와 저장소 안의 표로만 하고, 외부로 나가는 호출이 없다. 같은 글을 넣으면 늘 같은 결과가 나온다.
 
@@ -9,7 +17,7 @@ Be My Agent 빌더에 올려 쓰는 MCP 서버 두 개가 들어 있다. 둘 다
 
 ## hansik-menu
 
-도구는 여덟 개다(2.2.0).
+도구는 여덟 개다(2.2.3). 운영 Agent 는 `check_menu` 를 뺀 일곱 개를 쓴다.
 
 | 도구 | 쓰는 사람 | 하는 일 |
 |---|---|---|

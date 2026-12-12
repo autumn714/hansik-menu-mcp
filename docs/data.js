@@ -1,11 +1,11 @@
 // tools/build_web_data.py 가 docs/runs/ 의 기록에서 만든 파일. 손으로 고치지 않는다.
 window.DEMO = {
- "endpoint": "https://hansik-menu-check-a23182.agent.be-myagent.ai/agent/v1/run",
- "agent": "v2.2.0",
- "mcp": "v2.2.0",
+ "endpoint": "https://hansik-menu-check-ccc086.agent.be-myagent.ai/agent/v1/run",
+ "agent": "v2.2.2",
+ "mcp": "v2.2.3",
  "repo": "https://github.com/autumn714/hansik-menu-mcp",
  "shop": "농부네 밥집",
- "shopNote": "데모 가게(지어낸 가게)",
+ "shopNote": "데모 가게(시연용 가상 가게)",
  "menu": [
   {
    "ko": "불고기",

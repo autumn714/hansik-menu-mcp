@@ -221,11 +221,21 @@
     var ep = D.endpoint;
     var c1 = 'curl -X POST "' + ep + '" \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: <심사 키>" \\\n' +
       '  -d \'{"input_value": "[먹을 수 있는 메뉴]\\nI am Muslim. What can I eat here?"}\'';
-    var c2 = 'curl -X POST "' + ep + '" \\\n  -H "Content-Type: application/json" \\\n  -H "x-api-key: <심사 키>" \\\n' +
-      '  -d \'{"input_value": "[테이블] 7\\n[주문]\\nTwo bulgogi and two rice, please.", "session_id": "table-7"}\'\n\n' +
-      '# 같은 session_id 로 이어서\n' +
-      '  -d \'{"input_value": "[주문 추가]\\nOne more rice, please.", "session_id": "table-7"}\'\n' +
-      '  -d \'{"input_value": "[계산]\\nWe will split the bill equally, 2 people.", "session_id": "table-7"}\'';
+    var c2 = 'import requests  # Windows·macOS·Linux 어디서나 같게 돌아갑니다\n' +
+      'URL = "' + ep + '"\n' +
+      'H = {"x-api-key": "<심사 키>"}\n' +
+      'def ask(text, sid=None):\n' +
+      '    body = {"input_value": text}\n' +
+      '    if sid: body["session_id"] = sid\n' +
+      '    r = requests.post(URL, headers=H, json=body, timeout=120).json()\n' +
+      '    print(r["outputs"][0]["outputs"][0]["results"]["message"]["text"])\n' +
+      '    return r.get("session_id")\n\n' +
+      'sid = ask("[테이블] 7\\n[주문]\\nTwo bulgogi and two rice, please.")\n' +
+      'ask("[주문 추가]\\nOne more rice, please.", sid)\n' +
+      'ask("[계산]\\nWe will split the bill equally, 2 people.", sid)';
+    var shopFmt = '[가게 정보]\n가게: 골목 국밥\n영업: 매일 07:00-22:00, 설날·추석 당일 쉼\n메뉴:\n돼지국밥 9,000\n소머리국밥 11,000\n물냉면 9,000\n' +
+      '원산지: 돼지고기 국내산, 쇠고기 미국산, 쌀 국내산, 배추김치(배추 국내산, 고춧가루 국내산)\n재료: 물냉면 소고기 육수\n안내: 깍두기와 부추는 셀프입니다. 포장 됩니다.\n' +
+      '[손님 질문]\nIs the cold noodle soup made with beef broth?';
     var tags = [
       ['[손님 질문]', '손님 질문에 손님의 언어로 답함', '사장님 화면 \'주문 단위·먹는 법\''],
       ['[먹을 수 있는 메뉴]', '할랄·비건·채식·알레르기·안 매운 것 조건으로 메뉴를 세 가지로 나눔', '손님 태블릿'],
@@ -247,19 +257,22 @@
       '<div class="jgrid">' +
       '<section class="jcard"><h2>' + ic('terminal') + '운영 엔드포인트 (Agent ' + esc(D.agent) + ')</h2>' +
       '<div class="ep"><code id="ep">' + esc(ep) + '</code><button data-copy="ep">' + ic('copy') + '복사</button></div>' +
-      '<p>POST, 헤더 <code>x-api-key</code>, 본문 <code>{"input_value": "..."}</code>. 대화를 이어 갈 때만 <code>"session_id"</code> 를 함께 보냅니다.</p>' +
+      '<p>POST, 헤더 <code>x-api-key</code>, 본문 <code>{"input_value": "..."}</code>. 대화를 이어 갈 때만 앞 응답에 온 <code>"session_id"</code> 를 함께 보냅니다.</p>' +
       '<p>답 글 위치: <code>outputs[0].outputs[0].results.message.text</code></p>' +
       '<pre class="cmd">' + esc(c1) + '</pre></section>' +
-      '<section class="jcard"><h2>' + ic('receipt') + '같은 테이블의 대화 잇기</h2>' +
-      '<p>같은 <code>session_id</code> 로 부르면 최근 메시지 10개를 기억해, 앞 대화의 테이블 번호와 주문을 이어서 쓰도록 설정했습니다. 빌더 Playground 에서는 세션이 동작하지 않아 이 부분의 실행 기록은 없습니다.</p>' +
+      '<section class="jcard"><h2>' + ic('receipt') + '같은 테이블의 대화 잇기 (파이썬)</h2>' +
+      '<p>첫 응답에 온 <code>session_id</code> 를 다음 요청에 그대로 넣으면 최근 메시지 10개를 기억해, 앞 대화의 테이블 번호와 주문을 이어서 쓰도록 설정했습니다(빌더 안내서의 \'대화 이어 가기\' 방식). 빌더 Playground 에서는 세션이 동작하지 않아 이 부분의 실행 기록은 없습니다. 세션 없이도 요청마다 <code>[가게 정보]</code>와 <code>[테이블]</code>을 붙이면 같은 답을 받습니다.</p>' +
       '<pre class="cmd">' + esc(c2) + '</pre></section>' +
+      '<section class="jcard span2"><h2>' + ic('file') + '내 가게 정보로 시험하기</h2>' +
+      '<p><code>가게:</code>, <code>영업:</code>, <code>메뉴:</code>(다음 줄부터 한 줄에 메뉴 이름과 가격), <code>원산지:</code>, <code>재료:</code>(메뉴 이름 + 메모, / 로 나눔), <code>안내:</code>처럼 쌍점을 붙여 적고, 가격은 9,000 처럼 숫자로 적습니다. 가게 정보를 붙이면 데모 가게 대신 이 정보로 답합니다.</p>' +
+      '<pre class="cmd">' + esc(shopFmt) + '</pre></section>' +
       '<section class="jcard span2"><h2>' + ic('clipboard') + '말머리로 할 일 고르기</h2><div class="tw"><table><thead><tr><th>말머리</th><th>하는 일</th><th>이 화면</th></tr></thead><tbody>' +
       tags.map(function (t) { return '<tr><td><code>' + esc(t[0]) + '</code></td><td>' + esc(t[1]) + '</td><td>' + esc(t[2]) + '</td></tr>'; }).join('') + '</tbody></table></div></section>' +
       '<section class="jcard"><h2>' + ic('utensils') + 'MCP 도구 (hansik-menu ' + esc(D.mcp) + ')</h2><div class="tw"><table><tbody>' +
       tools.map(function (t) { return '<tr><td><code>' + t[0] + '</code></td><td>' + esc(t[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
       '<p class="hint">' + ic('info') + '<span>도구는 외부 API나 웹사이트를 쓰지 않고, 같은 입력에는 늘 같은 결과를 냅니다. 주문 접수, 결제, 메시지 발송은 하지 않습니다.</span></p></section>' +
       '<section class="jcard"><h2>' + ic('file') + '이 화면의 자료</h2>' +
-      '<p>답 글은 <a href="' + D.repo + '/tree/main/docs/runs" target="_blank" rel="noopener">docs/runs</a> 의 Playground 기록 두 개(2026-12-12 09:12~09:25)에서 글자 그대로 가져왔습니다. <code>tools/build_web_data.py</code> 가 기록을 읽어 <code>data.js</code> 를 만들 때, 주문 금액과 나눠 내기 합, 메뉴 카드 표시가 답 글과 맞는지 함께 검사합니다.</p>' +
+      '<p>답 글은 <a href="' + D.repo + '/tree/main/docs/runs" target="_blank" rel="noopener">docs/runs</a> 의 Playground 기록 두 개(2026-12-12 09:12~09:25, v2.2.0 구성)에서 글자 그대로 가져왔습니다. 운영 판 ' + esc(D.agent) + ' 는 그 뒤 직원 표 머리 줄의 테이블 번호, 표에 없는 식단 조건 안내 같은 문구를 다듬은 판이고, 이 판으로 다시 돌린 답 열한 가지는 같은 폴더의 <code>playground_20261212_1221.md</code> 에 있습니다. <code>tools/build_web_data.py</code> 가 기록을 읽어 <code>data.js</code> 를 만들 때, 주문 금액과 나눠 내기 합, 메뉴 카드 표시가 답 글과 맞는지 함께 검사합니다.</p>' +
       '<p><a href="' + D.repo + '" target="_blank" rel="noopener">' + ic('github') + ' 소스 코드</a></p></section>' +
       '</div>';
   }
@@ -275,10 +288,11 @@
     });
     document.getElementById('ver').textContent = D.agent;
   }
-  function fromHash() {
+  function fromHash(e) {
     var h = (location.hash || '#tablet').slice(1);
     S.view = VIEWS[h] ? h : 'tablet';
     render();
+    if (e) window.scrollTo(0, 0);
   }
   app.addEventListener('click', function (e) {
     var b = e.target.closest('button');

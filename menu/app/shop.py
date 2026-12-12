@@ -1418,9 +1418,12 @@ def staff_call_report(info: str, items: str, lang: str, table: str = "", other_k
         L.append("|---|---|")
         for k, q in calls:
             L.append(f"| {k} | {q} |")
-    L.append("기타 요청(모델이 한국어로 옮긴 것): " + (other or "없음"))
+    if other:
+        L.append("기타 요청: " + other)
+    elif not calls and not self_serve:
+        L.append("요청 없음")
     if self_serve:
-        L.append("셀프로 안내한 것(가게 안내 글에 셀프라고 적혀 있음): " + ", ".join(self_serve))
+        L.append("셀프 코너로 안내: " + ", ".join(self_serve))
     L.append("")
     L.append(f"2. 손님 안내({'한국어' if lang == 'ko' else LANGS[lang][0]}, 정해 둔 문장)")
     for k, q in calls:

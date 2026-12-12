@@ -252,12 +252,12 @@ def t_diet_owner_says_none():
 
 def t_staff_call():
     out = staff_call_report("", "물 2, 앞접시 x3, 반찬, 가위, 노래", "zh_hans", "5", "아이용 덜 매운 반찬")
-    has(out, "테이블 5", "| 물 | 2 |", "| 앞접시 | 3 |", "| 가위 | 1 |", "셀프로 안내한 것(가게 안내 글에 셀프라고 적혀 있음): 반찬 더",
-        "- 水 x2", "加小菜: 请到自助区自取", "已通知店员", "기타 요청(모델이 한국어로 옮긴 것): 아이용 덜 매운 반찬; 노래",
+    has(out, "테이블 5", "| 물 | 2 |", "| 앞접시 | 3 |", "| 가위 | 1 |", "셀프 코너로 안내: 반찬 더",
+        "- 水 x2", "加小菜: 请到自助区自取", "已通知店员", "기타 요청: 아이용 덜 매운 반찬; 노래",
         '"type":"staff_call","table":"5"')
     plain = staff_call_report("가게: 시험\n메뉴:\n비빔밥 9000", "반찬 더, 계산", "en")
     has(plain, "| 반찬 더 | 1 |", "| 계산 | 1 |", "테이블 번호 없음", "- More side dishes", "We've let the staff know")
-    lacks(plain, "셀프로 안내한 것")
+    lacks(plain, "셀프 코너로 안내", "기타 요청", "모델이", "요청 없음")
     assert staff_call_report("", "물", "fr").startswith("고를 수 있는 언어")
 
 

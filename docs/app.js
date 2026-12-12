@@ -75,6 +75,7 @@
   function bal(s) { return (s.match(/[(（]/g) || []).length === (s.match(/[)）]/g) || []).length; }
   function fmtInput(text) {
     return String(text).split('\n').map(function (l) {
+      if (/^\s*\[[^\]]+\]\s*$/.test(l) || /^\s*\[테이블\]/.test(l)) return '';
       var m = l.match(/^(\[[^\]]+\])(.*)$/);
       if (m) return '<p><span class="tag">' + esc(m[1]) + '</span>' + esc(m[2]) + '</p>';
       return l.trim() ? '<p>' + esc(l) + '</p>' : '<div class="gap"></div>';
@@ -105,7 +106,7 @@
   function callBox(sc) {
     var d = sc.data;
     var items = d.items.map(function (it) { return '<li><span class="n">' + esc(it.item_ko) + '</span><span class="a">×' + it.qty + '</span></li>'; }).join('');
-    var self = (d.self_serve_ko && d.self_serve_ko.length) ? '<p class="self">' + ic('info') + '<span>셀프 코너로 안내: ' + esc(list(d.self_serve_ko)) + ' (가게 정보에 셀프라고 적혀 있음)</span></p>' : '';
+    var self = (d.self_serve_ko && d.self_serve_ko.length) ? '<p class="self">' + ic('info') + '<span>셀프 코너로 안내: ' + esc(list(d.self_serve_ko)) + '</span></p>' : '';
     var other = d.other_ko ? '<p class="self">' + ic('message') + '<span>기타 요청: ' + esc(d.other_ko) + '</span></p>' : '';
     return '<div class="box call"><div class="bh">' + ic('bell') + '직원 호출' + (d.table ? '<span class="tno">테이블 ' + esc(d.table) + '</span>' : '') + '</div>' +
       '<ul>' + items + '</ul>' + self + other +
@@ -148,7 +149,7 @@
     var cards = D.menu.filter(function (m) { return S.cat === '전체' || m.cat === S.cat; }).map(function (m) {
       var nm = mname(m, S.lang), g = marks[m.ko];
       var badge = g ? '<span class="badge b-' + g + '">' + ic(GROUP_IC[g]) + GROUP_TXT[g] + '</span>' : '';
-      return '<article class="card' + (g === 'avoid' ? ' dim' : '') + '"><div class="ph"><span class="nm">' + esc(m.ko) + '</span>' + badge + '</div>' +
+      return '<article class="card' + (g === 'avoid' ? ' dim' : '') + '">' + (badge ? '<div class="ph">' + badge + '</div>' : '') +
         '<div class="cb"><h3' + (nm ? ' lang="' + BCP[S.lang] + '"' : '') + '>' + esc(nm || m.ko) + (nm ? '' : '<span class="note">800선 표기 없음</span>') + '</h3>' +
         '<p class="ko">' + (S.lang === 'ko' ? '&nbsp;' : esc(m.ko)) + '</p>' +
         '<div class="row"><b class="price">' + won(m.price) + '</b><span class="chip">' + esc(m.cat) + '</span></div></div></article>';
@@ -162,7 +163,6 @@
     }).join('');
     var r = D.runs[sc.run];
     var box = sc.kind === 'order' ? orderBox(sc) : sc.kind === 'call' ? callBox(sc) : sc.kind === 'guide' ? guideBox(sc) : dietBox(sc);
-    if (sc.group === CARE) box = careBox() + box;
     var assist = '<aside class="assist" aria-label="도우미"><div class="ah">' + ic('message') + '도우미 대화<small>' + esc(sc.label) + ' · ' + esc(sc.lang) + '</small></div>' +
       '<div class="conv" id="conv">' +
       '<div class="bub me">' + fmtInput(r.input) + '</div>' +
@@ -171,7 +171,7 @@
       return '<button class="' + (l[0] === S.lang ? 'on' : '') + '"' + pressed(l[0] === S.lang) + ' data-lang="' + l[0] + '">' + ic('globe') + l[1] + '</button>';
     }).join('') + '</div>';
     return '<div class="h1row"><div><h1>메뉴</h1><p class="sub">손님이 가게 태블릿에서 메뉴를 보고, 도우미에게 묻고, 주문하고, 직원을 부르는 화면입니다. 주문한 뒤에도 먹는 법, 식탁 요청, 직원 말 통역으로 식사를 돕습니다(한상 케어). 메뉴 이름은 MCP 도구 menu_names 의 결과(800선 표기)입니다.</p></div>' + langs + '</div>' +
-      '<div class="picker"><div class="pk">' + ic('message') + '손님이 도우미에게 묻는 예</div>' + chips + shopInfo() + '</div>' +
+      '<div class="picker"><div class="pk">' + ic('message') + '도우미에게 물어보기</div>' + chips + '</div>' +
       '<div class="tablet">' + cats + '<section class="grid" aria-label="메뉴">' + cards + '</section>' + assist + '</div>';
   }
 
@@ -309,7 +309,7 @@
       a.classList.toggle('on', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    document.getElementById('ver').textContent = D.agent;
+    var ver = document.getElementById('ver'); if (ver) ver.textContent = D.agent;
   }
   function fromHash(e) {
     var h = (location.hash || '#tablet').slice(1);

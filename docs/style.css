@@ -288,3 +288,27 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .box.care ul { list-style: disc; padding-left: 18px; margin: 4px 0 6px; }
 .box.care li { display: list-item; border-bottom: 0; padding: 2px 0; font-size: 13.5px; line-height: 1.55; color: var(--g700); }
 .conv .box + .box { margin-top: 10px; }
+
+/* 12-12 14:30 간결하게: 설명 글 숨김, 차분한 색 */
+.sub, .hint, .lead, .shopinfo, .meta, .card .note, .card .chip, .card .ph .nm { display: none !important; }
+body { background: #f5f5f4; }
+.top { background: #1c1917; border-bottom: 0; box-shadow: none; }
+.bt b { color: #fff; }
+.bt small { color: #a8a29e; }
+.tabs a { color: #d6d3d1; }
+.tabs a:hover { color: #fff; }
+.tabs a.on { color: #fff; border-bottom-color: var(--p500); }
+.card { border-color: #e7e5e4; box-shadow: none; }
+.card .ph { height: auto; min-height: 0; background: none; display: block; padding: 12px 14px 0; }
+.card .ph:empty { padding: 0; }
+.card .badge { position: static; box-shadow: none; }
+.card .cb { padding: 10px 14px 14px; }
+.card h3 { font-size: 16.5px; font-weight: 700; }
+.card .ko { font-size: 13px; }
+.card .price { font-size: 16px; color: var(--g900); }
+.card.dim .ph { filter: none; opacity: 1; }
+.picker { box-shadow: none; }
+.bub.ai .who { font-size: 12px; }
+.foot { font-size: 12px; }
+.foot-in { padding-top: 12px; padding-bottom: 16px; }
+.h1row { margin-top: 22px; }

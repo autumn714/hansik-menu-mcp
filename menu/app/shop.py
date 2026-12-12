@@ -12,6 +12,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 
@@ -986,17 +987,11 @@ def _evidence(v: str, lang: str) -> str:
     return hit[LANG_IDX[lang]] if hit else v
 
 
-def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", avoid: str = "", people: int = 0) -> str:
-    """주방용 한국어 주문표와 손님 언어 확인표. 메뉴·가격은 가게 정보 글, 이름은 800선, 합계는 코드가 계산한다."""
-    if lang not in ("ko",) + tuple(LANGS):
-        return "고를 수 있는 언어: ko, en, ja, zh_hans, zh_hant"
-    shop = read_shop(info)
-    idx = _order_index(shop)
-    avoid_list = [a.strip() for a in re.split(r"[,/·、，]", avoid or "") if a.strip()][:10]
-    unknown_avoid = [a for a in avoid_list if a not in AVOID_KEYS]
+def _parse_items(shop: Shop, idx: dict[str, Menu], text: str) -> tuple[list[tuple[Menu, int]], list[str]]:
+    """'메뉴 x 수량' 줄과 쉼표로 나눈 글을 가게 메뉴와 수량으로 바꾼다. 같은 메뉴는 합친다."""
     lines: list[tuple[Menu, int]] = []
     missing: list[str] = []
-    for raw in (order or "").replace("\r", "").split("\n")[:30]:
+    for raw in (text or "").replace("\r", "").split("\n")[:30]:
         for part in re.split(r"[,;，、]", raw):
             part = part.strip(" -•·")
             if not part:
@@ -1015,6 +1010,95 @@ def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", a
                     break
             else:
                 lines.append((mn, qty))
+    return lines, missing
+
+
+def _equal_split(total: int, n: int) -> list[int]:
+    """n 명이 똑같이 낸다. 나누어떨어지지 않으면 10원 단위로 맞추고 남는 돈은 첫 사람이 낸다."""
+    if n <= 0:
+        return []
+    if total % n == 0:
+        return [total // n] * n
+    base = total // n // 10 * 10
+    return [total - base * (n - 1)] + [base] * (n - 1)
+
+
+SPLIT_WORDS = {
+    # (제목, 똑같이 n명, 각자, 같이 먹은 것)
+    "ko": ("나눠 내기", "{n}명이 똑같이", "각자 고른 것", "같이 먹은 것"),
+    "en": ("Split bill", "{n} people, equal shares", "own dishes", "shared dishes"),
+    "ja": ("割り勘", "{n}人で均等に", "各自の注文", "みんなで食べたもの"),
+    "zh_hans": ("分开付款", "{n}人平均分摊", "各自点的", "一起吃的"),
+    "zh_hant": ("分開付款", "{n}人平均分攤", "各自點的", "一起吃的"),
+}
+
+
+def _split_report(shop: Shop, idx: dict[str, Menu], split: str, lines: list[tuple[Menu, int]], total: int,
+                  lang: str) -> tuple[list[str], list[str], list[str], list[dict]]:
+    """나눠 내기. 돌려주는 것: 주방용 줄, 손님 언어 줄, 확인할 것(한국어), 연동 데이터."""
+    s = (split or "").strip()
+    W = SPLIT_WORDS[lang]
+    cur = CURRENCY[lang]
+    if not s:
+        return [], [], [], []
+    if re.fullmatch(r"\d{1,2}", s):
+        n = max(1, min(int(s), 30))
+        shares = _equal_split(total, n)
+        ko = f"나눠 내기: {n}명이 똑같이 → " + ", ".join(f"{i}번 {a:,}원" for i, a in enumerate(shares, 1))
+        if len(set(shares)) > 1:
+            ko += " (10원 단위로 맞추고 남는 돈은 1번이 냄)"
+        loc = f"{W[0]}: {W[1].format(n=n)} → " + ", ".join(f"{i}: {cur.format(a)}" for i, a in enumerate(shares, 1))
+        return [ko], [loc], [], [{"who": str(i), "amount": a} for i, a in enumerate(shares, 1)]
+    persons: list[tuple[str, list[tuple[Menu, int]]]] = []
+    warn: list[str] = []
+    for chunk in re.split(r"\s*/\s*|\n", s)[:12]:
+        if not re.search(r"[:：]", chunk):
+            continue
+        label, items = re.split(r"[:：]", chunk, maxsplit=1)
+        label = _safe(label, 12) or str(len(persons) + 1)
+        got, miss = _parse_items(shop, idx, items)
+        if miss:
+            warn.append(f"나눠 내기에서 가게 메뉴로 찾지 못한 것: {', '.join(miss)}")
+        persons.append((label, got))
+    if not persons:
+        warn.append("나눠 내기 글을 읽지 못함(사람 수 또는 '이름: 메뉴 / 이름: 메뉴')")
+        return [], [], warn, []
+    own = [sum((mn.price or 0) * q for mn, q in got) for _, got in persons]
+    ordered = {id(mn): q for mn, q in lines}
+    claimed: dict[int, int] = {}
+    for _, got in persons:
+        for mn, q in got:
+            claimed[id(mn)] = claimed.get(id(mn), 0) + q
+    over = [mn.name for mn, _ in lines if claimed.get(id(mn), 0) > ordered.get(id(mn), 0)]
+    over += [mn.name for _, got in persons for mn, _ in got if id(mn) not in ordered]
+    if over:
+        warn.append("나눠 내기에 적은 수량이 주문보다 많음: " + ", ".join(dict.fromkeys(over)))
+    shared = max(0, total - sum(own))
+    sh = _equal_split(shared, len(persons)) if shared else [0] * len(persons)
+    ko_parts, loc_parts, data = [], [], []
+    for (label, got), o, extra in zip(persons, own, sh):
+        pay = o + extra
+        items_ko = ", ".join(f"{mn.name} {q}" for mn, q in got) or "-"
+        items_loc = ", ".join(f"{_menu_name(mn, lang)} {q}" for mn, q in got) or "-"
+        ko_parts.append(f"{label} {pay:,}원({items_ko}" + (f" + 같이 먹은 것 {extra:,}원" if extra else "") + ")")
+        loc_parts.append(f"{label}: {cur.format(pay)} ({items_loc}" + (f" + {W[3]} {cur.format(extra)}" if extra else "") + ")")
+        data.append({"who": label, "amount": pay, "own": o, "shared": extra})
+    ko = "나눠 내기(사람별): " + " / ".join(ko_parts)
+    if shared:
+        ko += f" · 같이 먹은 것 {shared:,}원은 {len(persons)}명이 똑같이 나눔(10원 단위, 남는 돈은 첫 사람)"
+    return [ko], [f"{W[0]}: " + " / ".join(loc_parts)], warn, data
+
+
+def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", avoid: str = "", people: int = 0,
+                      split: str = "", table: str = "") -> str:
+    """주방용 한국어 주문표와 손님 언어 확인표. 메뉴·가격은 가게 정보 글, 이름은 800선, 합계는 코드가 계산한다."""
+    if lang not in ("ko",) + tuple(LANGS):
+        return "고를 수 있는 언어: ko, en, ja, zh_hans, zh_hant"
+    shop = read_shop(info)
+    idx = _order_index(shop)
+    avoid_list = [a.strip() for a in re.split(r"[,/·、，]", avoid or "") if a.strip()][:10]
+    unknown_avoid = [a for a in avoid_list if a not in AVOID_KEYS]
+    lines, missing = _parse_items(shop, idx, order)
     total = sum((mn.price or 0) * q for mn, q in lines)
     no_price = [mn.name for mn, _ in lines if mn.price is None]
     warn_ko: list[str] = []
@@ -1044,9 +1128,13 @@ def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", a
         warn_ko.append("표에서 찾지 못한 '피하는 것'(직원 확인): " + ", ".join(_safe(a, 20) for a in unknown_avoid))
         warn_lang.append(", ".join(_safe(a, 20) for a in unknown_avoid) + ": " + W[2])
 
+    split_ko, split_loc, split_warn, split_data = _split_report(shop, idx, split, lines, total, lang)
+    warn_ko += split_warn
+    table = _safe(table, 10)
+
     L = ["[주문표]" + (" 데모 가게" if shop.demo else ""), f"가게: {shop.name or '(이름 없음)'}"]
     L.append("")
-    L.append("1. 주방용(한국어)")
+    L.append("1. 주방용(한국어)" + (f" · 테이블 {table}" if table else ""))
     L.append("| 메뉴 | 수량 | 단가 | 금액 |")
     L.append("|---|---|---|---|")
     for mn, q in lines:
@@ -1056,6 +1144,7 @@ def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", a
     L.append("요청: " + (_safe(requests_ko, 120) if requests_ko.strip() else "없음"))
     if people:
         L.append(f"인원: {people}명")
+    L += split_ko
     L.append("확인할 것: " + (" / ".join(warn_ko) if warn_ko else "없음"))
     L.append("")
     H = ORDER_HEAD[lang]
@@ -1066,9 +1155,286 @@ def order_slip_report(info: str, order: str, lang: str, requests_ko: str = "", a
         amount = CURRENCY[lang].format((mn.price or 0) * q) if mn.price is not None else "-"
         L.append(f"| {_cell(_menu_name(mn, lang))} | {q} | {amount} |")
     L.append(f"{H[4]}: {CURRENCY[lang].format(total)}")
+    L += split_loc
     if warn_lang:
         L.append(f"{H[5]}: " + " / ".join(warn_lang))
     L.append("")
+    L.append("3. 태블릿·POS 연동 데이터(JSON, 코드가 만든 것. 답 맨 끝에 json 코드 블록으로 그대로 옮길 것)")
+    data = {
+        "type": "order", "table": table or None, "lang": lang,
+        "items": [{"menu_ko": mn.name, "qty": q, "unit_price": mn.price,
+                   "amount": (mn.price * q) if mn.price is not None else None} for mn, q in lines],
+        "total": total, "people": people or None, "requests_ko": _safe(requests_ko, 120) or None,
+        "split": split_data or None, "check_ko": warn_ko or None,
+    }
+    L.append(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    L.append("")
     L.append("손님 확인표의 메뉴 이름은 800선 표기(없으면 한글 이름), 금액은 가게 정보 글의 가격으로 계산했다. 요청은 모델이 한국어로 옮긴 것이다.")
     L.append(FOOT_BASIS)
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- 식단 조건(먹을 수 있는 메뉴 찾기)
+MEATS_ALL = MEAT_KEYS + (ANY_MEAT,)
+DIET_RULES: dict[str, dict] = {
+    # 이름 -> 피할 것, 직원 확인할 것((꼬리표 tag 또는 알레르기 al, 키)), 확인 까닭, 늘 덧붙일 말
+    "할랄": {
+        "avoid": [("tag", "돼지고기"), ("tag", "술")],
+        "check": [("tag", k) for k in ("쇠고기", "닭고기", "오리고기", "양고기", "염소고기", ANY_MEAT)],
+        "why": "할랄 인증 고기인지 가게 글로 알 수 없음",
+        "note": "할랄 인증 여부, 조리 도구·기름을 돼지고기와 같이 쓰는지, 양념에 맛술·청주가 드는지는 가게 글에 없으면 알 수 없음",
+    },
+    "비건": {
+        "avoid": [("tag", k) for k in MEATS_ALL] + [("tag", "해산물"), ("al", "알류"), ("al", "우유")],
+        "check": [], "why": "",
+        "note": "멸치·사골 육수, 김치 젓갈, 달걀 물, 버터, 꿀은 가게 글에 없으면 알 수 없음",
+    },
+    "락토오보": {
+        "avoid": [("tag", k) for k in MEATS_ALL] + [("tag", "해산물")],
+        "check": [], "why": "",
+        "note": "달걀·우유는 먹는 채식. 멸치·사골 육수와 김치 젓갈은 가게 글에 없으면 알 수 없음",
+    },
+    "페스코": {
+        "avoid": [("tag", k) for k in MEATS_ALL],
+        "check": [], "why": "",
+        "note": "생선·해산물은 먹는 채식. 사골 같은 고기 육수는 가게 글에 없으면 알 수 없음",
+    },
+    "안 매운 것": {
+        "avoid": [("tag", "매운 양념")],
+        "check": [], "why": "",
+        "note": "곁들여 나오는 김치·고추는 맵다",
+    },
+}
+DIET_ALIAS = {
+    "halal": "할랄", "무슬림": "할랄", "이슬람": "할랄", "vegan": "비건", "완전 채식": "비건", "채식": "락토오보",
+    "vegetarian": "락토오보", "락토 오보": "락토오보", "락토-오보": "락토오보", "pescatarian": "페스코", "페스코 채식": "페스코",
+    "안 매운": "안 매운 것", "맵지 않은 것": "안 매운 것", "안매운것": "안 매운 것", "not spicy": "안 매운 것",
+}
+DIET_NAMES = {
+    # 손님 언어로 보일 조건 이름
+    "할랄": ("Halal", "ハラール", "清真", "清真"), "비건": ("Vegan", "ヴィーガン", "纯素", "純素"),
+    "락토오보": ("Vegetarian (eggs and dairy OK)", "ベジタリアン(卵・乳製品は可)", "蛋奶素", "蛋奶素"),
+    "페스코": ("Pescatarian (fish and seafood OK)", "ペスカタリアン(魚介は可)", "海鲜素", "海鮮素"),
+    "안 매운 것": ("Not spicy", "辛くないもの", "不辣", "不辣"),
+}
+
+
+def _rule_hits(mn: Menu, rules: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for kind, key in rules:
+        v = (mn.tags if kind == "tag" else mn.allergens).get(key)
+        if v and not v.startswith("사장님: 없음") and all(k != key for k, _ in out):
+            out.append((key, v))
+    return out
+
+
+def _avoid_rules(word_ko: str) -> list[tuple[str, str]]:
+    kind, key = AVOID_KEYS[word_ko]
+    if kind == "meat":
+        return [("tag", k) for k in MEATS_ALL]
+    if kind == "nuts":
+        return [("al", k) for k in ("땅콩", "호두", "잣")]
+    if kind == "shell":
+        return [("al", k) for k in ("게", "새우")]
+    return [(kind, key)]
+
+
+def _cond_name(c: str, lang: str) -> str:
+    if lang == "ko":
+        return c
+    hit = DIET_NAMES.get(c)
+    return hit[LANG_IDX[lang]] if hit else word(c, lang)
+
+
+def diet_check_report(info: str, diet: str, lang: str) -> str:
+    """식단 조건(할랄·채식 단계·안 매운 것·알레르기·피하는 재료)으로 가게 메뉴를 세 무리로 나눈다. 판정은 코드가 한다."""
+    if lang not in ("ko",) + tuple(LANGS):
+        return "고를 수 있는 언어: ko, en, ja, zh_hans, zh_hant"
+    shop = read_shop(info)
+    conds_raw = [c.strip() for c in re.split(r"[,/·、，]", diet or "") if c.strip()][:8]
+    avoid: list[tuple[str, str]] = []
+    check: list[tuple[str, str]] = []
+    whys: dict[str, str] = {}
+    notes: list[str] = []
+    conds: list[str] = []
+    unknown: list[str] = []
+    allergy_asked = False
+    for c in conds_raw:
+        c2 = DIET_ALIAS.get(c.lower(), DIET_ALIAS.get(c, c))
+        if c2 in DIET_RULES:
+            r = DIET_RULES[c2]
+            avoid += r["avoid"]
+            for rule in r["check"]:
+                check.append(rule)
+                whys[rule[1]] = r["why"]
+            notes.append(f"{c2}: {r['note']}")
+            conds.append(c2)
+        elif c2 in AVOID_KEYS:
+            avoid += _avoid_rules(c2)
+            conds.append(c2)
+            allergy_asked = allergy_asked or AVOID_KEYS[c2][0] in ("al", "nuts", "shell")
+        else:
+            unknown.append(_safe(c, 20))
+    if not conds and not unknown:
+        return "조건이 없습니다. 예: 할랄, 비건, 락토오보, 페스코, 안 매운 것, 땅콩, 새우, 돼지고기"
+    bad, ask, none = [], [], []
+    for mn in shop.menus:
+        av = _rule_hits(mn, avoid)
+        if av:
+            bad.append((mn, av))
+            continue
+        ck = _rule_hits(mn, check)
+        if ck:
+            ask.append((mn, ck))
+        else:
+            none.append(mn)
+
+    def name(mn: Menu) -> str:
+        n = _menu_name(mn, lang)
+        return n if lang == "ko" or n == mn.name else f"{n} ({mn.name})"
+
+    def items(hits: list[tuple[str, str]], why: bool) -> str:
+        return ", ".join(word(k, lang) + f" [{_evidence(v, lang)}]" + (f" - {whys[k]}" if why and whys.get(k) else "")
+                         for k, v in hits)
+
+    lang_name = "한국어" if lang == "ko" else LANGS[lang][0]
+    L = ["[식단 조건 메뉴 찾기]" + (" 데모 가게" if shop.demo else ""), f"가게: {shop.name or '(이름 없음)'}"]
+    L.append("조건: " + (", ".join(f"{c}({_cond_name(c, lang)})" if lang != "ko" else c for c in conds) or "없음")
+             + f" · 손님 언어 {lang_name}")
+    L.append("")
+    L.append(f"1. 피할 메뉴 {len(bad)}개: 조건에 걸리는 재료가 들어가거나 들어갈 수 있음")
+    if bad:
+        L.append("| 메뉴 | 걸리는 것 [근거] |")
+        L.append("|---|---|")
+        for mn, hits in bad:
+            L.append(f"| {_cell(name(mn))} | {_cell(items(hits, False))} |")
+    L.append("")
+    L.append(f"2. 직원 확인이 필요한 메뉴 {len(ask)}개")
+    if ask:
+        L.append("| 메뉴 | 확인할 것 [근거] |")
+        L.append("|---|---|")
+        for mn, hits in ask:
+            L.append(f"| {_cell(name(mn))} | {_cell(items(hits, True))} |")
+    L.append("")
+    L.append(f"3. 걸리는 재료를 찾지 못한 메뉴 {len(none)}개: 먹어도 된다는 뜻이 아님, 주문 전에 직원 확인")
+    if none:
+        L.append("| 메뉴 | 가격 |")
+        L.append("|---|---|")
+        for mn in none:
+            L.append(f"| {_cell(name(mn))} | {_price(mn, lang)} |")
+    L.append("")
+    if unknown:
+        L.append("표에 없는 조건(코드로 판정하지 않음, 직원 확인): " + ", ".join(unknown))
+    if notes:
+        L.append("늘 확인할 것: " + " / ".join(notes))
+    if allergy_asked:
+        L.append("알레르기: 법정 19종만 찾았다. 간장·고추장·된장에는 밀·대두가 드는 경우가 많고, 교차 오염은 글로 알 수 없다.")
+    L.append("근거 표시: [사장님] = 사장님이 적은 재료, [메뉴 이름] = 메뉴 이름에서 찾은 재료, [800선] = 800선 설명의 일반 조리법(가게와 다를 수 있음). "
+             "사장님이 '없음'이라고 적은 재료는 걸리지 않는다. 같은 입력에는 같은 결과가 나온다.")
+    L.append(FOOT_BASIS)
+    return "\n".join(L)
+
+
+# ---------------------------------------------------------------- 직원 호출
+STAFF_ITEMS: dict[str, tuple[str, str, str, str]] = {
+    "물": ("Water", "お水", "水", "水"),
+    "앞접시": ("Small plates", "取り皿", "小碟子", "小碟子"),
+    "수저": ("Spoon and chopsticks", "スプーンと箸", "勺子和筷子", "湯匙和筷子"),
+    "포크": ("Fork", "フォーク", "叉子", "叉子"),
+    "물티슈": ("Wet wipes", "おしぼり", "湿巾", "濕紙巾"),
+    "휴지": ("Napkins", "ティッシュ", "纸巾", "紙巾"),
+    "반찬 더": ("More side dishes", "おかずのおかわり", "加小菜", "加小菜"),
+    "포장 용기": ("Take-out container", "持ち帰り容器", "打包盒", "外帶盒"),
+    "계산": ("The bill", "お会計", "结账", "結帳"),
+    "아기 의자": ("High chair", "子ども用いす", "儿童椅", "兒童椅"),
+    "가위": ("Scissors", "はさみ", "剪刀", "剪刀"),
+    "집게": ("Tongs", "トング", "夹子", "夾子"),
+    "불 조절": ("Adjust the grill heat", "火加減の調整", "调节火力", "調節火力"),
+    "직원 와 주세요": ("A staff member to the table", "スタッフを呼ぶ", "请店员过来", "請店員過來"),
+}
+STAFF_ALIAS = {
+    "물 더": "물", "냉수": "물", "앞 접시": "앞접시", "접시": "앞접시", "숟가락": "수저", "젓가락": "수저", "티슈": "휴지",
+    "냅킨": "휴지", "물수건": "물티슈", "반찬": "반찬 더", "반찬 리필": "반찬 더", "포장": "포장 용기", "포장 그릇": "포장 용기",
+    "계산서": "계산", "아기의자": "아기 의자", "유아 의자": "아기 의자", "불": "불 조절", "직원": "직원 와 주세요",
+    "직원 호출": "직원 와 주세요",
+}
+SELF_SERVE = {
+    "물": r"물(?:은|는)?\s*셀프|셀프[^.。]{0,15}물(?![가-힣])",
+    "반찬 더": r"반찬[^.。]{0,20}셀프|셀프[^.。]{0,15}반찬",
+}
+CALL_DONE = {
+    "ko": "직원에게 알렸습니다. 곧 갑니다.", "en": "We've let the staff know. Someone will come to your table shortly.",
+    "ja": "スタッフに伝えました。すぐに伺います。", "zh_hans": "已通知店员，马上就来。", "zh_hant": "已通知店員，馬上就來。",
+}
+SELF_MSG = {
+    "ko": "{x}: 셀프 코너에서 가져가시면 됩니다(가게 안내).", "en": "{x}: please help yourself at the self-service corner (shop notice).",
+    "ja": "{x}: セルフコーナーからお取りください(店内のご案内)。", "zh_hans": "{x}: 请到自助区自取(店内告示)。",
+    "zh_hant": "{x}: 請到自助區自取(店內告示)。",
+}
+P_CALL_LINE = re.compile(r"^(.*?)(?:\s*[x×X*]\s*(\d{1,2})|\s+(\d{1,2})\s*(?:개|명|인분|장|벌)?)?\s*$")
+
+
+def staff_call_report(info: str, items: str, lang: str, table: str = "", other_ko: str = "") -> str:
+    """손님 요청을 직원 화면용 한국어 호출표와 손님 언어 안내, 연동 데이터로 만든다. 정해 둔 요청 표와 문장만 쓴다."""
+    if lang not in ("ko",) + tuple(LANGS):
+        return "고를 수 있는 언어: ko, en, ja, zh_hans, zh_hant"
+    shop = read_shop(info)
+    table = _safe(table, 10)
+    notes = " ".join(shop.notes)
+    calls: list[tuple[str, int]] = []
+    self_serve: list[str] = []
+    unknown: list[str] = []
+    for part in re.split(r"[,;\n，、]", items or "")[:15]:
+        part = part.strip(" -•·")
+        if not part:
+            continue
+        m = P_CALL_LINE.match(part)
+        key = (m.group(1) if m else part).strip()
+        qty = int((m.group(2) or m.group(3)) if m and (m.group(2) or m.group(3)) else 1)
+        key = STAFF_ALIAS.get(key, key)
+        if key not in STAFF_ITEMS:
+            unknown.append(_safe(part, 30))
+            continue
+        if key in SELF_SERVE and re.search(SELF_SERVE[key], notes):
+            if key not in self_serve:
+                self_serve.append(key)
+            continue
+        for j, (k, q) in enumerate(calls):
+            if k == key:
+                calls[j] = (k, q + qty)
+                break
+        else:
+            calls.append((key, max(1, min(qty, 20))))
+    other = "; ".join(x for x in [_safe(other_ko, 120)] + unknown if x)
+
+    def loc(key: str) -> str:
+        return key if lang == "ko" else STAFF_ITEMS[key][LANG_IDX[lang]]
+
+    L = ["[직원 호출표]" + (" 데모 가게" if shop.demo else ""), f"가게: {shop.name or '(이름 없음)'}"]
+    L.append("")
+    L.append("1. 직원 화면(한국어)" + (f" · 테이블 {table}" if table else " · 테이블 번호 없음"))
+    if calls:
+        L.append("| 요청 | 수량 |")
+        L.append("|---|---|")
+        for k, q in calls:
+            L.append(f"| {k} | {q} |")
+    L.append("기타 요청(모델이 한국어로 옮긴 것): " + (other or "없음"))
+    if self_serve:
+        L.append("셀프로 안내한 것(가게 안내 글에 셀프라고 적혀 있음): " + ", ".join(self_serve))
+    L.append("")
+    L.append(f"2. 손님 안내({'한국어' if lang == 'ko' else LANGS[lang][0]}, 정해 둔 문장)")
+    for k, q in calls:
+        L.append(f"- {loc(k)}" + (f" x{q}" if q > 1 else ""))
+    for k in self_serve:
+        L.append("- " + SELF_MSG[lang].format(x=loc(k)))
+    if calls or other:
+        L.append(CALL_DONE[lang])
+    L.append("")
+    L.append("3. 태블릿·POS 연동 데이터(JSON, 코드가 만든 것. 답 맨 끝에 json 코드 블록으로 그대로 옮길 것)")
+    data = {"type": "staff_call", "table": table or None, "lang": lang,
+            "items": [{"item_ko": k, "qty": q} for k, q in calls], "other_ko": other or None,
+            "self_serve_ko": self_serve or None}
+    L.append(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
+    L.append("")
+    L.append("요청 이름과 손님 안내 문장은 정해 둔 표에서 가져왔다. 표에 없는 요청은 '기타'로 직원에게 넘긴다.")
     return "\n".join(L)

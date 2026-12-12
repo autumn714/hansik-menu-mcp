@@ -5,7 +5,8 @@ from __future__ import annotations
 import sys
 import traceback
 
-from app.shop import DEMO_INFO, check_shop_report, menu_names_report, order_slip_report, read_shop, shop_facts_report
+from app.shop import (DEMO_INFO, _equal_split, check_shop_report, diet_check_report, menu_names_report, order_slip_report,
+                      read_shop, shop_facts_report, staff_call_report)
 
 
 def has(out: str, *parts: str) -> None:
@@ -220,6 +221,71 @@ def t_order_fuzzy_names():
 def t_new_tools_same_output():
     for f in (lambda: check_shop_report(GRILL, "ja"), lambda: menu_names_report(GRILL),
               lambda: order_slip_report(GRILL, "삼겹살 x2", "zh_hans", "", "", 0)):
+        assert f() == f()
+
+
+def t_diet_halal():
+    out = diet_check_report("", "할랄", "en")
+    has(out, "1. 피할 메뉴 4개", "| Kimchi Stew (김치찌개) | Pork [owner's note] |", "| 로제떡볶이 | Pork [owner's note] |",
+        "2. 직원 확인이 필요한 메뉴 2개", "| Bulgogi (불고기) | Beef [menu name] - 할랄 인증", "3. 걸리는 재료를 찾지 못한 메뉴 4개",
+        "| Soybean Paste Stew (된장찌개) | 9,000 won |", "먹어도 된다는 뜻이 아님", "조리 도구·기름")
+    lacks(out, "| Soybean Paste Stew (된장찌개) | Pork")
+    assert diet_check_report("", "halal", "en") == out
+
+
+def t_diet_vegan_allergy_unknown():
+    out = diet_check_report("", "비건, 땅콩, 고수", "ja")
+    has(out, "| テンジャンチゲ (된장찌개) | 魚介類 [店主のメモ] |", "| 로제떡볶이 | 豚肉 [店主のメモ], 乳(牛乳) [店主のメモ] |",
+        "3. 걸리는 재료를 찾지 못한 메뉴 1개", "ご飯 (공기밥)", "표에 없는 조건(코드로 판정하지 않음, 직원 확인): 고수", "법정 19종만")
+    pesc = diet_check_report("", "페스코", "ko")
+    has(pesc, "| 해물파전 | 1", "| 된장찌개 | 9,000원 |") if False else has(pesc, "| 된장찌개 | 9,000원 |", "| 해물파전 | 16,000원 |")
+    lacks(pesc, "| 해물파전 | 해산물")
+    assert diet_check_report("", "", "en").startswith("조건이 없습니다")
+    assert diet_check_report("", "할랄", "fr").startswith("고를 수 있는 언어")
+
+
+def t_diet_owner_says_none():
+    info = "가게: 시험\n메뉴:\n비빔밥 9000\n재료: 비빔밥 고기 없음, 달걀 없음"
+    out = diet_check_report(info, "비건", "en")
+    has(out, "3. 걸리는 재료를 찾지 못한 메뉴 1개", "Bibimbap (비빔밥)")
+
+
+def t_staff_call():
+    out = staff_call_report("", "물 2, 앞접시 x3, 반찬, 가위, 노래", "zh_hans", "5", "아이용 덜 매운 반찬")
+    has(out, "테이블 5", "| 물 | 2 |", "| 앞접시 | 3 |", "| 가위 | 1 |", "셀프로 안내한 것(가게 안내 글에 셀프라고 적혀 있음): 반찬 더",
+        "- 水 x2", "加小菜: 请到自助区自取", "已通知店员", "기타 요청(모델이 한국어로 옮긴 것): 아이용 덜 매운 반찬; 노래",
+        '"type":"staff_call","table":"5"')
+    plain = staff_call_report("가게: 시험\n메뉴:\n비빔밥 9000", "반찬 더, 계산", "en")
+    has(plain, "| 반찬 더 | 1 |", "| 계산 | 1 |", "테이블 번호 없음", "- More side dishes", "We've let the staff know")
+    lacks(plain, "셀프로 안내한 것")
+    assert staff_call_report("", "물", "fr").startswith("고를 수 있는 언어")
+
+
+def t_split_equal_and_people():
+    assert _equal_split(58000, 3) == [19340, 19330, 19330] and _equal_split(30000, 3) == [10000] * 3
+    assert sum(_equal_split(57001, 4)) == 57001
+    out = order_slip_report("", "불고기 x2\nKimchi Stew\n공기밥 x3\n해물파전", "en", "덜 맵게", "새우", 3, "3", "7")
+    has(out, "1. 주방용(한국어) · 테이블 7", "나눠 내기: 3명이 똑같이 → 1번 19,340원, 2번 19,330원, 3번 19,330원",
+        "Split bill: 3 people, equal shares → 1: 19,340 won", '"table":"7"', '"split":[{"who":"1","amount":19340}', '"total":58000')
+    per = order_slip_report("", "불고기 x2\n김치찌개\n공기밥 x3\n해물파전", "ja", "", "", 3,
+                            "A: 불고기, 공기밥 / B: 김치찌개, 공기밥 / C: 불고기, 공기밥")
+    has(per, "A 21,340원(불고기 1, 공기밥 1 + 같이 먹은 것 5,340원)", "같이 먹은 것 16,000원은 3명이 똑같이 나눔", "割り勘: A: 21,340ウォン",
+        '"who":"B","amount":15330,"own":10000,"shared":5330')
+    over = order_slip_report("", "불고기", "en", "", "", 0, "A: 불고기 x2")
+    has(over, "나눠 내기에 적은 수량이 주문보다 많음: 불고기")
+
+
+def t_order_json_valid():
+    import json as _json
+    out = order_slip_report("", "된장찌개 x2\nPizza", "en", "덜 맵게", "돼지고기", 2, "", "3")
+    line = [x for x in out.split("\n") if x.startswith('{"type":"order"')][0]
+    d = _json.loads(line)
+    assert d["total"] == 18000 and d["items"][0]["menu_ko"] == "된장찌개" and d["table"] == "3" and d["check_ko"]
+
+
+def t_new_tools_v22_same_output():
+    for f in (lambda: diet_check_report(GRILL, "할랄, 땅콩", "zh_hant"), lambda: staff_call_report(GRILL, "집게, 불 조절", "ja", "2"),
+              lambda: order_slip_report(GRILL, "삼겹살 x2", "en", "", "", 2, "2", "1")):
         assert f() == f()
 
 

@@ -19,10 +19,11 @@ from starlette.responses import JSONResponse
 
 from .guard import ResponseGuard
 from .lookup import check_menu_report, translate_menu_report
-from .shop import check_shop_report, menu_names_report, order_slip_report, shop_facts_report
+from .shop import (check_shop_report, diet_check_report, menu_names_report, order_slip_report, shop_facts_report,
+                   staff_call_report)
 
 SERVER_NAME = "hansik-menu"
-SERVER_VERSION = "2.1.0"
+SERVER_VERSION = "2.2.0"
 PORT = 8000
 
 READ_ONLY = ToolAnnotations(
@@ -37,7 +38,8 @@ mcp = MCPServer(
     title="한식 메뉴 외국어 표기 대조",
     description=(
         "동네 한식당의 메뉴판·가게 정보를 한식진흥원 한식메뉴 외국어표기 길라잡이 800선 표와 원산지·가격·알레르기 표시 법령에 맞대어, "
-        "외국어 메뉴판, 가게 점검표(원산지 표시판 문안 포함), 손님 문의에 답할 가게 사실, 주문표, 다섯 언어 메뉴 이름표를 만든다."
+        "외국어 메뉴판, 가게 점검표(원산지 표시판 문안 포함), 손님 문의에 답할 가게 사실, 식단 조건별 메뉴 나누기, 주문표(나눠 내기·연동 데이터 포함), "
+        "직원 호출표, 다섯 언어 메뉴 이름표를 만든다."
     ),
     version=SERVER_VERSION,
 )
@@ -190,8 +192,76 @@ def order_slip(
         ),
     ] = "",
     people: Annotated[int, Field(description="손님 수. 모르면 0", ge=0, le=50)] = 0,
+    split: Annotated[
+        str,
+        Field(
+            description=(
+                "나눠 내기. 똑같이 나누면 사람 수(예: '3'). 사람별이면 '이름: 메뉴, 메뉴 / 이름: 메뉴'(예: 'A: 김치찌개, 공기밥 / B: 불고기'), "
+                "사람별에 적지 않은 메뉴는 같이 먹은 것으로 보고 사람 수대로 똑같이 나눈다. 나눠 내지 않으면 비움"
+            )
+        ),
+    ] = "",
+    table: Annotated[str, Field(description="테이블 번호. 모르면 비움")] = "",
 ) -> str:
-    return order_slip_report(info, order, lang, requests_ko, avoid, people)
+    return order_slip_report(info, order, lang, requests_ko, avoid, people, split, table)
+
+
+@mcp.tool(
+    name="diet_check",
+    title="식단 조건으로 메뉴 나누기",
+    description=(
+        "가게 정보 글과 손님의 식단 조건을 받아 메뉴를 세 무리로 나눈다: 피할 메뉴(걸리는 재료와 근거), 직원 확인이 필요한 메뉴, "
+        "걸리는 재료를 찾지 못한 메뉴(먹어도 된다는 뜻이 아님). 판정은 코드가 하며 사장님 메모가 먼저, 그다음 메뉴 이름과 800선 설명이다. "
+        "같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def diet_check(
+    diet: Annotated[
+        str,
+        Field(
+            description=(
+                "식단 조건, 한국어 낱말을 쉼표로. 쓸 수 있는 말: 할랄, 비건, 락토오보(달걀·우유는 먹는 채식), 페스코(생선·해산물은 먹는 채식), "
+                "안 매운 것, 그리고 피하는 재료(돼지고기, 쇠고기, 닭고기, 고기, 해산물, 술, 달걀, 우유, 메밀, 땅콩, 견과류, 대두, 밀, 고등어, 게, "
+                "새우, 갑각류, 복숭아, 토마토, 호두, 오징어, 조개류, 잣)"
+            )
+        ),
+    ],
+    lang: Annotated[
+        Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
+        Field(description="손님 언어(메뉴 이름과 재료 이름을 이 언어로)"),
+    ],
+    info: Annotated[str, Field(description=INFO_DESC)] = "",
+) -> str:
+    return diet_check_report(info, diet, lang)
+
+
+@mcp.tool(
+    name="staff_call",
+    title="직원 호출표",
+    description=(
+        "손님의 요청(물, 앞접시, 수저, 포크, 물티슈, 휴지, 반찬 더, 포장 용기, 계산, 아기 의자, 가위, 집게, 불 조절, 직원 와 주세요)을 "
+        "직원 화면용 한국어 호출표, 손님 언어 안내 문장, 태블릿·POS 연동 데이터(JSON)로 만든다. 가게 안내에 셀프라고 적힌 물·반찬은 "
+        "셀프 코너로 안내한다. 표에 없는 요청은 '기타'로 직원에게 넘긴다. 같은 입력에는 같은 결과가 나온다."
+    ),
+    annotations=READ_ONLY,
+    structured_output=False,
+)
+def staff_call(
+    items: Annotated[
+        str,
+        Field(description="요청, 한국어 낱말과 수량을 쉼표로. 예: '물 2, 앞접시 3, 가위'"),
+    ],
+    lang: Annotated[
+        Literal["ko", "en", "ja", "zh_hans", "zh_hant"],
+        Field(description="손님 언어(손님 안내 문장에 쓸 언어)"),
+    ],
+    info: Annotated[str, Field(description=INFO_DESC)] = "",
+    table: Annotated[str, Field(description="테이블 번호. 모르면 비움")] = "",
+    other_ko: Annotated[str, Field(description="표에 없는 요청을 한국어로 옮긴 것. 없으면 비움")] = "",
+) -> str:
+    return staff_call_report(info, items, lang, table, other_ko)
 
 
 @mcp.tool(

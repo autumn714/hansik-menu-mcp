@@ -6,9 +6,9 @@
   var LANGS = [['en', 'English'], ['ja', '日本語'], ['zhCN', '简体中文'], ['zhTW', '繁體中文'], ['ko', '한국어']];
   var LANG_OF = { 'English': 'en', '日本語': 'ja', '简体中文': 'zhCN', '繁體中文': 'zhTW', '한국어': 'ko' };
   var CATS = ['전체', '고기', '찌개', '밥', '전·볶음', '분식'];
-  var GROUP_TXT = { avoid: '피할 메뉴', ask: '직원 확인', none: '걸리는 재료 못 찾음' };
-  var GROUP_IC = { avoid: 'ban', ask: 'help', none: 'check' };
-  var S = { view: 'tablet', lang: 'en', cat: '전체', sc: 'halal', owner: 'check', done: {} };
+  var GROUP_TXT = { avoid: '피할 메뉴', ask: '직원에게 확인', none: '걸리는 재료 못 찾음' };
+  var GROUP_IC = { avoid: 'ban', ask: 'help', none: 'info' };  // '못 찾음'은 먹어도 된다는 뜻이 아니라서 체크 표시를 쓰지 않는다
+  var S = { view: 'tablet', lang: 'en', cat: '전체', sc: 'halal', owner: 'check', done: {}, ans: '' };
   var menuByKo = {};
   D.menu.forEach(function (m) { menuByKo[m.ko] = m; });
 
@@ -20,6 +20,15 @@
   function ic(n) { return '<svg class="ic" aria-hidden="true"><use href="#i-' + n + '"/></svg>'; }
   function won(n) { return Number(n).toLocaleString('ko-KR') + '원'; }
   function byId(arr, id) { for (var i = 0; i < arr.length; i++) if (arr[i].id === id) return arr[i]; return arr[0]; }
+  function pressed(on) { return ' aria-pressed="' + (on ? 'true' : 'false') + '"'; }
+  function copyText(t, b) {
+    function ok() { var s = b.querySelector('span'); if (s) s.textContent = '복사함'; }
+    if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(t).then(ok); return; }
+    var ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { if (document.execCommand('copy')) ok(); } catch (e) { /* 복사를 못 하면 그대로 둔다 */ }
+    document.body.removeChild(ta);
+  }
   function list(x) { return Array.isArray(x) ? x.join(', ') : x; }
   function who(w) { return /^\d+$/.test(w) ? w + '번' : w; }
   function mname(m, lang) {
@@ -41,13 +50,22 @@
       out.push(h + '</tbody></table></div>');
       tbl = null;
     }
-    String(text).split('\n').forEach(function (l) {
+    var L = String(text).split('\n');
+    L.forEach(function (l, i) {
       var t = l.trim();
       if (/^\|.*\|$/.test(t)) { (tbl = tbl || []).push(t); return; }
       flush();
       if (!t) { out.push('<div class="gap"></div>'); return; }
-      var demo = /^[（(].*[)）]$/.test(t) ? ' class="demo"' : '';
-      out.push('<p' + demo + '>' + esc(l) + '</p>');
+      if (/^[（(].*[)）]$/.test(t)) { out.push('<p class="demo">' + esc(l) + '</p>'); return; }
+      // 글자는 그대로 두고 모양만 바꾼다: 짧은 번호 줄과, '항목: 설명' 줄이 뒤따르는 머리 줄은 굵게, 줄 앞 '항목:' 도 굵게.
+      var nx = '';
+      for (var j = i + 1; j < L.length; j++) { if (L[j].trim()) { nx = L[j].trim(); break; } }
+      var numbered = /^\d+\.\s+\S/.test(t) && t.length <= 20 && !/[,\d].*[,\d]/.test(t.replace(/^\d+\./, ''));
+      var lead = t.length <= 110 && !/[:：.。!?！？]$/.test(t) && !/:\s|：/.test(t) && /^[^:：]{1,40}(:\s|：)\S/.test(nx);
+      if (numbered || lead) { out.push('<p class="hd">' + esc(t) + '</p>'); return; }
+      var m = t.match(/^([^:：]{1,32}?)(:\s|：\s?)(.*)$/);
+      if (m) { out.push('<p><b class="lb">' + esc(m[1] + m[2].trim()) + '</b> ' + esc(m[3]) + '</p>'); return; }
+      out.push('<p>' + esc(l) + '</p>');
     });
     flush();
     return '<div class="txt">' + out.join('').replace(/(<div class="gap"><\/div>)+/g, '<div class="gap"></div>') + '</div>';
@@ -59,11 +77,11 @@
       return l.trim() ? '<p>' + esc(l) + '</p>' : '<div class="gap"></div>';
     }).join('');
   }
-  function meta(runId) {
+  function meta(runId, compact) {
     var r = D.runs[runId];
     var url = D.repo + '/blob/main/docs/runs/' + r.file + '#' + r.sec;
-    return '<div class="meta">' + ic('clock') + '<span>' + esc(r.time) + ' 완료 · ' + r.secs + '초</span><span class="dot">·</span>' +
-      '<a href="' + url + '" target="_blank" rel="noopener">기록 ' + esc(r.sec) + '</a><span class="dot">·</span><span>' + esc(r.save) + '</span></div>';
+    return '<div class="meta"' + (compact ? ' title="' + esc(r.save) + '"' : '') + '>' + ic('clock') + '<span>실제 실행 ' + esc(r.time) + ' · ' + r.secs + '초</span><span class="dot">·</span>' +
+      '<a href="' + url + '" target="_blank" rel="noopener">실행 기록 ' + esc(r.sec) + '</a>' + (compact ? '' : '<span class="dot">·</span><span>' + esc(r.save) + '</span>') + '</div>';
   }
 
   // ---------------------------------------------------------------- 손님 태블릿
@@ -77,24 +95,24 @@
     var chk = d.check_ko ? '<div class="chk" style="margin-top:8px">' + ic('alert') + '<span>' + esc(list(d.check_ko)) + '</span></div>' : '';
     return '<div class="box cart"><div class="bh">' + ic('receipt') + '주문 확인' + (d.table ? '<span class="tno">테이블 ' + esc(d.table) + '</span>' : '') + '</div>' +
       '<ul>' + items + '</ul><div class="tot"><span>합계</span><b>' + won(d.total) + '</b></div>' + split + chk +
-      '<p class="hint">' + ic('send') + '<span>도우미 답에 붙은 연동 데이터(JSON)로 그린 상자입니다. 주문을 받거나 결제하지 않습니다.</span></p>' +
+      '<p class="hint">' + ic('send') + '<span>도우미 답에 함께 온 연동 데이터(JSON)로 만든 상자입니다. 실제 주문 접수나 결제는 하지 않습니다.</span></p>' +
       '<button class="btn" data-go="staff">직원 화면에서 보기 ' + ic('arrow') + '</button></div>';
   }
   function callBox(sc) {
     var d = sc.data;
-    var items = d.items.map(function (it) { return '<li><span class="n">' + esc(it.item_ko) + '</span><span class="a">' + it.qty + '</span></li>'; }).join('');
-    var self = (d.self_serve_ko && d.self_serve_ko.length) ? '<p class="self">' + ic('info') + '<span>셀프로 안내: ' + esc(list(d.self_serve_ko)) + ' (가게 안내 글에 셀프라고 적혀 있음)</span></p>' : '';
+    var items = d.items.map(function (it) { return '<li><span class="n">' + esc(it.item_ko) + '</span><span class="a">×' + it.qty + '</span></li>'; }).join('');
+    var self = (d.self_serve_ko && d.self_serve_ko.length) ? '<p class="self">' + ic('info') + '<span>셀프 코너로 안내: ' + esc(list(d.self_serve_ko)) + ' (가게 정보에 셀프라고 적혀 있음)</span></p>' : '';
     var other = d.other_ko ? '<p class="self">' + ic('message') + '<span>기타 요청: ' + esc(d.other_ko) + '</span></p>' : '';
     return '<div class="box call"><div class="bh">' + ic('bell') + '직원 호출' + (d.table ? '<span class="tno">테이블 ' + esc(d.table) + '</span>' : '') + '</div>' +
       '<ul>' + items + '</ul>' + self + other +
-      '<p class="hint">' + ic('send') + '<span>직원 화면에는 한국어 호출표로, 손님에게는 정해 둔 문장으로 보입니다.</span></p>' +
+      '<p class="hint">' + ic('send') + '<span>직원 화면에는 한국어 호출표로, 손님에게는 미리 정해 둔 문장으로 보입니다.</span></p>' +
       '<button class="btn" data-go="staff">직원 화면에서 보기 ' + ic('arrow') + '</button></div>';
   }
   function dietBox(sc) {
     var g = sc.groups;
     return '<div class="box legend"><div class="bh">' + ic('utensils') + '메뉴 카드 표시</div><p>' +
       ['avoid', 'ask', 'none'].map(function (k) { return '<span class="badge b-' + k + '">' + ic(GROUP_IC[k]) + GROUP_TXT[k] + ' ' + g[k].length + '</span>'; }).join('') +
-      '</p><p class="hint">' + ic('info') + '<span>도우미 답의 세 무리를 왼쪽 메뉴 카드에 옮겨 표시했습니다. \'걸리는 재료 못 찾음\'은 먹어도 된다는 뜻이 아니고, 답에도 직원에게 확인하라고 적혀 있습니다.</span></p></div>';
+      '</p><p class="hint">' + ic('info') + '<span>도우미 답에서 나눈 세 가지 구분을 왼쪽 메뉴 카드에 표시했습니다. \'걸리는 재료 못 찾음\'은 먹어도 된다는 뜻이 아닙니다. 답에도 직원에게 확인하라고 적혀 있습니다.</span></p></div>';
   }
 
   function tablet() {
@@ -104,13 +122,13 @@
     var counts = {};
     D.menu.forEach(function (m) { counts[m.cat] = (counts[m.cat] || 0) + 1; });
     var cats = '<aside class="cats"><h4>분류</h4>' + CATS.map(function (c) {
-      return '<button class="' + (c === S.cat ? 'on' : '') + '" data-cat="' + c + '">' + c + '<span>' + (c === '전체' ? D.menu.length : (counts[c] || 0)) + '</span></button>';
+      return '<button class="' + (c === S.cat ? 'on' : '') + '"' + pressed(c === S.cat) + ' data-cat="' + c + '">' + c + '<span>' + (c === '전체' ? D.menu.length : (counts[c] || 0)) + '</span></button>';
     }).join('') + '</aside>';
     var cards = D.menu.filter(function (m) { return S.cat === '전체' || m.cat === S.cat; }).map(function (m) {
       var nm = mname(m, S.lang), g = marks[m.ko];
       var badge = g ? '<span class="badge b-' + g + '">' + ic(GROUP_IC[g]) + GROUP_TXT[g] + '</span>' : '';
       return '<article class="card' + (g === 'avoid' ? ' dim' : '') + '"><div class="ph"><span class="nm">' + esc(m.ko) + '</span>' + badge + '</div>' +
-        '<div class="cb"><h3>' + esc(nm || m.ko) + (nm ? '' : '<span class="note">800선 공식 표기 없음</span>') + '</h3>' +
+        '<div class="cb"><h3>' + esc(nm || m.ko) + (nm ? '' : '<span class="note">800선 표기 없음</span>') + '</h3>' +
         '<p class="ko">' + (S.lang === 'ko' ? '&nbsp;' : esc(m.ko)) + '</p>' +
         '<div class="row"><b class="price">' + won(m.price) + '</b><span class="chip">' + esc(m.cat) + '</span></div></div></article>';
     }).join('');
@@ -118,7 +136,7 @@
     D.tablet.forEach(function (t) { if (groups.indexOf(t.group) < 0) groups.push(t.group); });
     var chips = groups.map(function (gname) {
       return '<div class="cg"><h4>' + esc(gname) + '</h4><div class="chips">' + D.tablet.filter(function (t) { return t.group === gname; }).map(function (t) {
-        return '<button class="qchip' + (t.id === sc.id ? ' on' : '') + '" data-sc="' + t.id + '">' + esc(t.label) + '<small>' + esc(t.lang) + '</small></button>';
+        return '<button class="qchip' + (t.id === sc.id ? ' on' : '') + '"' + pressed(t.id === sc.id) + ' data-sc="' + t.id + '">' + esc(t.label) + '<small>' + esc(t.lang) + '</small></button>';
       }).join('') + '</div></div>';
     }).join('');
     var r = D.runs[sc.run];
@@ -128,7 +146,7 @@
       '<div class="bub me">' + fmtInput(r.input) + '</div>' +
       '<div class="bub ai"><div class="who">' + ic('utensils') + '도우미 답</div>' + fmt(sc.guest) + '</div>' + box + meta(sc.run) + '</div></aside>';
     var langs = '<div class="lang-row" role="group" aria-label="메뉴 언어">' + LANGS.map(function (l) {
-      return '<button class="' + (l[0] === S.lang ? 'on' : '') + '" data-lang="' + l[0] + '">' + ic('globe') + l[1] + '</button>';
+      return '<button class="' + (l[0] === S.lang ? 'on' : '') + '"' + pressed(l[0] === S.lang) + ' data-lang="' + l[0] + '">' + ic('globe') + l[1] + '</button>';
     }).join('') + '</div>';
     return '<div class="h1row"><div><h1>메뉴</h1><p class="sub">손님이 가게 태블릿에서 메뉴를 보고, 도우미에게 묻고, 주문하고, 직원을 부르는 화면입니다. 메뉴 이름은 MCP 도구 menu_names 의 결과(800선 표기)입니다.</p></div>' + langs + '</div>' +
       '<div class="picker"><div class="pk">' + ic('message') + '손님이 도우미에게 묻는 예</div>' + chips + '</div>' +
@@ -140,7 +158,7 @@
     var done = !!S.done[id];
     return '<article class="kc' + (done ? ' done' : '') + '"><div class="kh">' + head + '</div>' + body + (extra || '') +
       (sc.data ? '<details><summary>연동 데이터(JSON)</summary><pre>' + esc(JSON.stringify(sc.data, null, 1)) + '</pre></details>' : '') +
-      '<button class="btn sm' + (done ? ' ghost' : '') + '" data-done="' + id + '">' + (done ? ic('check') + '확인함' : '확인') + '</button>' + meta(sc.run) + '</article>';
+      '<button class="btn sm line' + (done ? ' ghost' : '') + '"' + pressed(done) + ' data-done="' + id + '">' + ic('check') + (done ? '처리함 · 되돌리기' : '처리 완료') + '</button>' + meta(sc.run, true) + '</article>';
   }
   function head(sc, title) {
     var r = D.runs[sc.run];
@@ -157,14 +175,14 @@
         (d.check_ko ? '<div class="chk">' + ic('alert') + '<span>확인할 것: ' + esc(list(d.check_ko)) + '</span></div>' : '') +
         '<p class="sp">합계 <b>' + won(d.total) + '</b>' + (d.people ? ' · ' + d.people + '명' : '') + '</p>' +
         (d.split ? '<p class="sp">나눠 내기: ' + d.split.map(function (s) { return esc(who(s.who)) + ' ' + won(s.amount); }).join(' · ') + '</p>' : '');
-      var extra = '<details><summary>직원용 주문표 글</summary>' + fmt(sc.staff) + '</details>';
+      var extra = '<details><summary>직원용 주문표 원문</summary>' + fmt(sc.staff) + '</details>';
       return kcard(sc.id, head(sc, d.table ? '테이블 ' + d.table : '테이블 번호 없음'), body, sc, extra);
     });
     var calls = D.tablet.filter(function (t) { return t.kind === 'call'; }).map(function (sc) {
       var d = sc.data;
-      var body = '<ul class="ki">' + d.items.map(function (it) { return '<li><b>' + it.qty + '</b>' + esc(it.item_ko) + '</li>'; }).join('') + '</ul>' +
+      var body = '<ul class="ki">' + d.items.map(function (it) { return '<li><b>' + it.qty + 'x</b>' + esc(it.item_ko) + '</li>'; }).join('') + '</ul>' +
         (d.other_ko ? '<div class="req">' + ic('message') + '<span>기타: ' + esc(d.other_ko) + '</span></div>' : '') +
-        (d.self_serve_ko && d.self_serve_ko.length ? '<p class="sp">셀프로 안내함: ' + esc(list(d.self_serve_ko)) + '</p>' : '');
+        (d.self_serve_ko && d.self_serve_ko.length ? '<p class="sp">셀프 코너로 안내함: ' + esc(list(d.self_serve_ko)) + '</p>' : '');
       return kcard(sc.id, head(sc, d.table ? '테이블 ' + d.table : '테이블 번호 없음'), body, sc);
     });
     var checks = D.tablet.filter(function (t) { return t.kind === 'diet'; }).map(function (sc) {
@@ -178,7 +196,7 @@
       var body = '<p class="said"><b>직원이 한 말</b><br>' + esc(said) + '</p>' + fmt(t.guest);
       return kcard(t.id, head({ run: t.run, lang: '日本語' }, '직원 말 통역'), body, t);
     });
-    return '<div class="h1row"><div><h1>직원 화면</h1><p class="sub">손님 태블릿에서 넘어온 주문·호출의 연동 데이터(JSON)와, 도우미가 직원에게 남긴 한국어 줄을 모은 화면입니다. \'확인\' 단추는 이 화면 안에서만 바뀝니다.</p></div></div>' +
+    return '<div class="h1row"><div><h1>직원 화면</h1><p class="sub">손님 태블릿에서 넘어온 주문·호출과 도우미가 남긴 한국어 메모를 모은 화면입니다. \'처리 완료\'를 누른 카드는 흐려지고 맨 아래로 내려갑니다.</p></div></div>' +
       '<div class="kds">' + col('주문', 'c-order', orders) + col('직원 호출', 'c-call', calls) + col('확인 요청', 'c-check', checks) + col('통역', 'c-talk', talks) + '</div>';
   }
 
@@ -190,11 +208,12 @@
     }).join('');
     var r = D.runs[cur.run];
     var ans = cur.guest + (cur.staff ? '\n\n' + cur.staff : '');
-    return '<div class="h1row"><div><h1>사장님 화면</h1><p class="sub">가게 글을 넣고 점검·외국어 메뉴판·리뷰 답글·공지·단골 소식을 받는 화면입니다. 보내기와 올리기는 사장님이 합니다.</p></div></div>' +
+    S.ans = ans;
+    return '<div class="h1row"><div><h1>사장님 화면</h1><p class="sub">가게 정보를 넣고 가게 점검, 외국어 메뉴판, 리뷰 답글, 공지, 단골 소식 초안을 받는 화면입니다. 실제로 보내고 올리는 일은 사장님이 합니다.</p></div></div>' +
       '<div class="admin"><aside class="side"><div class="sh">' + ic('store') + '할 일</div>' + nav + '</aside>' +
       '<section class="amain"><h2>' + esc(cur.label) + '</h2><p class="lead">' + esc(cur.about) + '</p>' +
-      '<div class="two"><div class="panel"><div class="ph2">' + ic('file') + '넣은 글</div><div class="inp">' + fmtInput(r.input) + '</div></div>' +
-      '<div class="panel"><div class="ph2">' + ic('utensils') + '도우미 답</div><div class="ans">' + fmt(ans) + '</div></div></div>' + meta(cur.run) + '</section></div>';
+      '<div class="two"><div class="panel"><div class="ph2">' + ic('file') + '보낸 글</div><div class="inp">' + fmtInput(r.input) + '</div></div>' +
+      '<div class="panel"><div class="ph2">' + ic('utensils') + '도우미 답<button class="cp" data-copyans="1">' + ic('copy') + '<span>답 복사</span></button></div><div class="ans">' + fmt(ans) + '</div></div></div>' + meta(cur.run) + '</section></div>';
   }
 
   // ---------------------------------------------------------------- 심사용 호출
@@ -208,23 +227,23 @@
       '  -d \'{"input_value": "[주문 추가]\\nOne more rice, please.", "session_id": "table-7"}\'\n' +
       '  -d \'{"input_value": "[계산]\\nWe will split the bill equally, 2 people.", "session_id": "table-7"}\'';
     var tags = [
-      ['[손님 질문]', '가. 손님 질문에 손님 언어로 답', '사장님 화면 \'주문 단위·먹는 법\''],
-      ['[먹을 수 있는 메뉴]', '자. 할랄·비건·채식·알레르기·안 매운 것 조건으로 메뉴를 세 무리로', '손님 태블릿'],
-      ['[주문] [주문 추가] [계산]', '마. 주문 확인표·직원용 주문표·나눠 내기·연동 JSON', '손님 태블릿, 직원 화면'],
-      ['[직원 호출]', '차. 직원 호출표(정해 둔 14가지)와 손님 안내', '손님 태블릿, 직원 화면'],
-      ['[직원 말]', '바. 직원 말을 손님 언어로', '직원 화면 \'통역\''],
-      ['[가게 점검]', '나. 원산지·가격 표시·알레르기 점검, 표시판 문안', '사장님 화면'],
-      ['[메뉴판]', '다. 외국어 메뉴판(글이나 사진)', '사장님 화면'],
-      ['[리뷰]', '사. 외국어 리뷰 요약과 답글 초안', '사장님 화면'],
-      ['[임시 공지]', '아. 공지를 다섯 언어로', '사장님 화면'],
-      ['[단골 소식]', '라. 단골마다 그 언어로 소식 초안', '사장님 화면'],
-      ['[테이블] [가게 정보] [사장님 메모] [단골]', '보조 줄. 가게 정보가 없으면 데모 가게로 답하고 첫 줄에 그렇게 밝힘', '']
+      ['[손님 질문]', '손님 질문에 손님의 언어로 답함', '사장님 화면 \'주문 단위·먹는 법\''],
+      ['[먹을 수 있는 메뉴]', '할랄·비건·채식·알레르기·안 매운 것 조건으로 메뉴를 세 가지로 나눔', '손님 태블릿'],
+      ['[주문] [주문 추가] [계산]', '주문 확인표, 직원용 주문표, 나눠 내기, 연동 JSON', '손님 태블릿, 직원 화면'],
+      ['[직원 호출]', '직원 호출표(정해 둔 14가지)와 손님 안내', '손님 태블릿, 직원 화면'],
+      ['[직원 말]', '직원 말을 손님의 언어로 옮김', '직원 화면 \'통역\''],
+      ['[가게 점검]', '원산지·가격 표시·알레르기 점검과 표시판 문안', '사장님 화면'],
+      ['[메뉴판]', '외국어 메뉴판(글이나 사진)', '사장님 화면'],
+      ['[리뷰]', '외국어 리뷰 요약과 답글 초안', '사장님 화면'],
+      ['[임시 공지]', '공지를 다섯 개 언어로', '사장님 화면'],
+      ['[단골 소식]', '단골마다 그 사람의 언어로 소식 초안', '사장님 화면'],
+      ['[테이블] [가게 정보] [사장님 메모] [단골]', '보조 줄. 가게 정보가 없으면 시연용 가게 정보로 답하고, 답 첫 줄에 그 사실을 적음', '']
     ];
     var tools = [
       ['translate_menu', '한식 메뉴판 언어 바꾸기'], ['check_shop_info', '가게 정보 점검(사장님용)'], ['shop_facts', '가게 사실(손님 응대용)'],
       ['order_slip', '주문표(주방용 한국어 + 손님 확인표)'], ['diet_check', '식단 조건으로 메뉴 나누기'], ['staff_call', '직원 호출표'], ['menu_names', '메뉴 이름 다섯 언어']
     ];
-    return '<div class="h1row"><div><h1>심사용 호출</h1><p class="sub">운영 엔드포인트를 직접 불러 보는 법입니다. 키는 빌더가 발급한 심사용 키를 넣습니다.</p></div></div>' +
+    return '<div class="h1row"><div><h1>심사용 호출</h1><p class="sub">운영 주소를 직접 호출하는 방법입니다. 키 자리에는 빌더가 발급한 심사용 키를 넣습니다.</p></div></div>' +
       '<div class="jgrid">' +
       '<section class="jcard"><h2>' + ic('terminal') + '운영 엔드포인트 (Agent ' + esc(D.agent) + ')</h2>' +
       '<div class="ep"><code id="ep">' + esc(ep) + '</code><button data-copy="ep">' + ic('copy') + '복사</button></div>' +
@@ -232,15 +251,15 @@
       '<p>답 글 위치: <code>outputs[0].outputs[0].results.message.text</code></p>' +
       '<pre class="cmd">' + esc(c1) + '</pre></section>' +
       '<section class="jcard"><h2>' + ic('receipt') + '같은 테이블의 대화 잇기</h2>' +
-      '<p>같은 <code>session_id</code> 로 부르면 세션 컨텍스트(최근 10개)로 앞 대화의 테이블 번호·주문을 이어 받도록 만들었습니다. 빌더 Playground 에서는 세션이 동작하지 않아, 이 화면에는 이 부분의 실행 기록이 없습니다.</p>' +
+      '<p>같은 <code>session_id</code> 로 부르면 최근 메시지 10개를 기억해, 앞 대화의 테이블 번호와 주문을 이어서 쓰도록 설정했습니다. 빌더 Playground 에서는 세션이 동작하지 않아 이 부분의 실행 기록은 없습니다.</p>' +
       '<pre class="cmd">' + esc(c2) + '</pre></section>' +
       '<section class="jcard span2"><h2>' + ic('clipboard') + '줄머리로 할 일 고르기</h2><div class="tw"><table><thead><tr><th>줄머리</th><th>하는 일</th><th>이 화면</th></tr></thead><tbody>' +
       tags.map(function (t) { return '<tr><td><code>' + esc(t[0]) + '</code></td><td>' + esc(t[1]) + '</td><td>' + esc(t[2]) + '</td></tr>'; }).join('') + '</tbody></table></div></section>' +
       '<section class="jcard"><h2>' + ic('utensils') + 'MCP 도구 (hansik-menu ' + esc(D.mcp) + ')</h2><div class="tw"><table><tbody>' +
       tools.map(function (t) { return '<tr><td><code>' + t[0] + '</code></td><td>' + esc(t[1]) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
-      '<p class="hint">' + ic('info') + '<span>도구는 바깥 API·주소를 부르지 않고, 같은 입력에 같은 결과를 냅니다. 주문 접수·결제·메시지 발송은 하지 않습니다.</span></p></section>' +
+      '<p class="hint">' + ic('info') + '<span>도구는 외부 API나 웹사이트를 쓰지 않고, 같은 입력에는 늘 같은 결과를 냅니다. 주문 접수, 결제, 메시지 발송은 하지 않습니다.</span></p></section>' +
       '<section class="jcard"><h2>' + ic('file') + '이 화면의 자료</h2>' +
-      '<p>답 글은 <a href="' + D.repo + '/tree/main/docs/runs" target="_blank" rel="noopener">docs/runs</a> 의 Playground 기록 두 개(2026-12-12 09:12~09:25)에서 글자 그대로 가져왔습니다. <code>tools/build_web_data.py</code> 가 기록을 읽어 <code>data.js</code> 를 만들면서 주문 금액과 나눠 내기 합, 메뉴 카드 표시가 답 글과 맞는지 검사합니다.</p>' +
+      '<p>답 글은 <a href="' + D.repo + '/tree/main/docs/runs" target="_blank" rel="noopener">docs/runs</a> 의 Playground 기록 두 개(2026-12-12 09:12~09:25)에서 글자 그대로 가져왔습니다. <code>tools/build_web_data.py</code> 가 기록을 읽어 <code>data.js</code> 를 만들 때, 주문 금액과 나눠 내기 합, 메뉴 카드 표시가 답 글과 맞는지 함께 검사합니다.</p>' +
       '<p><a href="' + D.repo + '" target="_blank" rel="noopener">' + ic('github') + ' 소스 코드</a></p></section>' +
       '</div>';
   }
@@ -249,7 +268,11 @@
   var VIEWS = { tablet: tablet, staff: staff, owner: owner, judge: judge };
   function render() {
     app.innerHTML = VIEWS[S.view]();
-    document.querySelectorAll('.tabs a').forEach(function (a) { a.classList.toggle('on', a.getAttribute('data-view') === S.view); });
+    document.querySelectorAll('.tabs a').forEach(function (a) {
+      var on = a.getAttribute('data-view') === S.view;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
     document.getElementById('ver').textContent = D.agent;
   }
   function fromHash() {
@@ -272,6 +295,7 @@
     else if (b.dataset.cat) { S.cat = b.dataset.cat; render(); }
     else if (b.dataset.owner) { S.owner = b.dataset.owner; render(); }
     else if (b.dataset.done) { S.done[b.dataset.done] = !S.done[b.dataset.done]; render(); }
+    else if (b.dataset.copyans) { copyText(S.ans, b); }
     else if (b.dataset.go) { location.hash = '#' + b.dataset.go; window.scrollTo(0, 0); }
     else if (b.dataset.copy) {
       var t = document.getElementById(b.dataset.copy).textContent;

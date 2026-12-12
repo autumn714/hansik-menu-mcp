@@ -138,6 +138,12 @@ def check_groups(rid, guest, groups):
         sys.exit(f"{rid}: 메뉴 열 개를 한 번씩 나누지 않음")
 
 
+def demo_info():
+    """요청에 가게 정보가 없을 때 도구가 쓰는 시연용 가게 정보 글(menu/app/shop.py 의 DEMO_INFO)."""
+    from app.shop import DEMO_INFO
+    return DEMO_INFO.strip()
+
+
 def menu_table():
     from app import main
     rep = main.menu_names("")
@@ -175,7 +181,7 @@ def main():
     menu, rep = menu_table()
     out = {
         "endpoint": ENDPOINT, "agent": AGENT_VER, "mcp": MCP_VER, "repo": REPO,
-        "shop": "농부네 밥집", "shopNote": "데모 가게(시연용 가상 가게)",
+        "shop": "농부네 밥집", "shopNote": "데모 가게(시연용 가상 가게)", "shopInfo": demo_info(),
         "menu": menu, "menuSource": rep.split("\n")[-1],
         "runs": used, "tablet": TABLET, "talk": TALK, "owner": OWNER,
     }
